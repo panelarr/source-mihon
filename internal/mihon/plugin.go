@@ -2,9 +2,10 @@
 
 // Package mihon is source-mihon: a Panelarr source plugin that serves the
 // sources of a mihon-source instance. Every source API call goes through to
-// mihon-source over gRPC (with retries while it can't be reached), network
-// profiles the host pushes are forwarded, and the extension stores and
-// extensions named in the plugin's configuration are kept in mihon-source.
+// mihon-source over gRPC (retrying while it can't be reached; a call that
+// changes something only if it was never sent), network profiles the host
+// pushes are forwarded, and the extension stores and extensions named in the
+// plugin's configuration are kept in mihon-source.
 package mihon
 
 import (
@@ -132,13 +133,25 @@ func (p *Plugin) upstream() (*upstream, error) {
 	return u, nil
 }
 
-// pass forwards one call to mihon-source and records it.
+// pass forwards one call that only reads to mihon-source and records it.
 func pass[Req, Res any](ctx context.Context, p *Plugin, method string, req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error)) (*Res, error) {
+	return forward(ctx, p, method, call[*Res], req, f)
+}
+
+// passChange is pass for a call that changes something in mihon-source.
+func passChange[Req, Res any](ctx context.Context, p *Plugin, method string, req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error)) (*Res, error) {
+	return forward(ctx, p, method, change[*Res], req, f)
+}
+
+func forward[Req, Res any](ctx context.Context, p *Plugin, method string,
+	run func(context.Context, *upstream, func() (*Res, error)) (*Res, error),
+	req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error),
+) (*Res, error) {
 	started := time.Now()
 	u, err := p.upstream()
 	var res *Res
 	if err == nil {
-		res, err = call(ctx, u, func() (*Res, error) { return f(u, ctx, req) })
+		res, err = run(ctx, u, func() (*Res, error) { return f(u, ctx, req) })
 	}
 	p.metrics.call(method, err, time.Since(started))
 	return res, err
@@ -380,7 +393,7 @@ func (p *Plugin) SetSettings(ctx context.Context, r *sourcev1.SetSettingsRequest
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "SetSettings", r, func(u *upstream, ctx context.Context, r *sourcev1.SetSettingsRequest) (*sourcev1.SetSettingsResponse, error) {
+	return passChange(ctx, p, "SetSettings", r, func(u *upstream, ctx context.Context, r *sourcev1.SetSettingsRequest) (*sourcev1.SetSettingsResponse, error) {
 		return u.source.SetSettings(ctx, r)
 	})
 }
@@ -399,7 +412,7 @@ func (p *Plugin) GetNetworkProfile(ctx context.Context, r *sourcev1.GetNetworkPr
 // SetNetworkProfile forwards the host's profile for a source to
 // mihon-source, which applies it to the source's requests.
 func (p *Plugin) SetNetworkProfile(ctx context.Context, r *sourcev1.SetNetworkProfileRequest) (*sourcev1.SetNetworkProfileResponse, error) {
-	res, err := pass(ctx, p, "SetNetworkProfile", r, func(u *upstream, ctx context.Context, r *sourcev1.SetNetworkProfileRequest) (*sourcev1.SetNetworkProfileResponse, error) {
+	res, err := passChange(ctx, p, "SetNetworkProfile", r, func(u *upstream, ctx context.Context, r *sourcev1.SetNetworkProfileRequest) (*sourcev1.SetNetworkProfileResponse, error) {
 		return &sourcev1.SetNetworkProfileResponse{}, u.source.SetNetworkProfile(ctx, r.GetSourceId(), r.GetProfile())
 	})
 	if err != nil {

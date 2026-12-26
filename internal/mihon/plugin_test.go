@@ -325,6 +325,7 @@ type upstream struct {
 	admin  *fakeAdmin
 	jobs   *fakeJobs
 	srv    *httptest.Server
+	faults faults
 }
 
 func newUpstream(t *testing.T, p plugin.Plugin) *upstream {
@@ -366,13 +367,15 @@ func newUpstream(t *testing.T, p plugin.Plugin) *upstream {
 		_, _ = w.Write([]byte("icon-" + r.PathValue("id")))
 	})))
 	mux.Handle("/", plugin.NewHandler(p, key))
-	srv := httptest.NewUnstartedServer(mux)
+	up := &upstream{fake: f, stores: stores, admin: admin, jobs: jobs}
+	srv := httptest.NewUnstartedServer(up.faults.wrap(mux))
 	srv.Config.Protocols = new(http.Protocols)
 	srv.Config.Protocols.SetHTTP1(true)
 	srv.Config.Protocols.SetUnencryptedHTTP2(true)
 	srv.Start()
 	t.Cleanup(srv.Close)
-	return &upstream{url: srv.URL, fake: f, stores: stores, admin: admin, jobs: jobs, srv: srv}
+	up.url, up.srv = srv.URL, srv
+	return up
 }
 
 func requireKey(h http.Handler) http.Handler {

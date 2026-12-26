@@ -40,6 +40,10 @@ type storeSync struct {
 
 const syncJobID = ownJobPrefix + "sync"
 
+// syncTimeout bounds one run of the job. It leaves room for several downloads
+// that each take as long as downloadTimeout allows.
+const syncTimeout = 30 * time.Minute
+
 func newStoreSync(p *Plugin) *storeSync { return &storeSync{p: p} }
 
 // job is the "plugin.sync" job, every so often.
@@ -56,7 +60,7 @@ func (s *storeSync) job(every time.Duration) jobs.Job {
 		DisabledReason: s.disabledReason,
 		Run: func(ctx context.Context, run *jobs.Run) error {
 			s.pending.Store(false)
-			ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+			ctx, cancel := context.WithTimeout(ctx, syncTimeout)
 			defer cancel()
 			if problems := s.reconcile(ctx, run); len(problems) > 0 {
 				return errors.New(strings.Join(problems, "; "))
@@ -182,8 +186,8 @@ func (s *storeSync) reconcileWith(ctx context.Context, u *upstream, set *Setting
 		if slices.ContainsFunc(have, func(st *mihonv1.Store) bool { return sameURL(st.GetUrl(), want.URL) }) {
 			continue
 		}
-		added, err := call(ctx, u, func() (*connect.Response[mihonv1.AddStoreResponse], error) {
-			return u.stores.AddStore(ctx, connect.NewRequest(&mihonv1.AddStoreRequest{Url: want.URL, ExpectedSigningKeyFingerprint: want.Fingerprint}))
+		added, err := change(ctx, u, func() (*connect.Response[mihonv1.AddStoreResponse], error) {
+			return u.downloads.AddStore(ctx, connect.NewRequest(&mihonv1.AddStoreRequest{Url: want.URL, ExpectedSigningKeyFingerprint: want.Fingerprint}))
 		})
 		if err != nil {
 			problems = append(problems, failure("store "+want.URL, err))
@@ -213,8 +217,8 @@ func (s *storeSync) reconcileWith(ctx context.Context, u *upstream, set *Setting
 			problems = append(problems, fmt.Sprintf("extension %s: no store offers a supported version", pkg))
 			continue
 		}
-		installed, err := call(ctx, u, func() (*connect.Response[mihonv1.InstallFromStoreResponse], error) {
-			return u.stores.InstallFromStore(ctx, connect.NewRequest(&mihonv1.InstallFromStoreRequest{StoreId: pick.GetStoreId(), PkgName: pkg}))
+		installed, err := change(ctx, u, func() (*connect.Response[mihonv1.InstallFromStoreResponse], error) {
+			return u.downloads.InstallFromStore(ctx, connect.NewRequest(&mihonv1.InstallFromStoreRequest{StoreId: pick.GetStoreId(), PkgName: pkg}))
 		})
 		if err != nil {
 			problems = append(problems, failure("extension "+pkg, err))
@@ -309,7 +313,7 @@ func (s *storeSync) syncHealthChecks(ctx context.Context, u *upstream, set *Sett
 	if (want == nil && !fromAPI) || (want != nil && fromAPI && proto.Equal(have, want)) {
 		return ""
 	}
-	_, err = call(ctx, u, func() (*connect.Response[mihonv1.SetHealthCheckScheduleResponse], error) {
+	_, err = change(ctx, u, func() (*connect.Response[mihonv1.SetHealthCheckScheduleResponse], error) {
 		return u.extensions.SetHealthCheckSchedule(ctx, connect.NewRequest(&mihonv1.SetHealthCheckScheduleRequest{Schedule: want}))
 	})
 	if err != nil {

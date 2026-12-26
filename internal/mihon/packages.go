@@ -279,8 +279,8 @@ func storeFailure(err error) error {
 
 // installOffer installs one store's offer and logs it.
 func (p *Plugin) installOffer(ctx context.Context, u *upstream, offer *mihonv1.AvailableExtension) error {
-	_, err := call(ctx, u, func() (*connect.Response[mihonv1.InstallFromStoreResponse], error) {
-		return u.stores.InstallFromStore(ctx, connect.NewRequest(&mihonv1.InstallFromStoreRequest{StoreId: offer.GetStoreId(), PkgName: offer.GetPkgName()}))
+	_, err := change(ctx, u, func() (*connect.Response[mihonv1.InstallFromStoreResponse], error) {
+		return u.downloads.InstallFromStore(ctx, connect.NewRequest(&mihonv1.InstallFromStoreRequest{StoreId: offer.GetStoreId(), PkgName: offer.GetPkgName()}))
 	})
 	if err != nil {
 		return storeFailure(err)
@@ -366,7 +366,7 @@ func (p *Plugin) UninstallPackage(ctx context.Context, r *sourcev1.UninstallPack
 		if err != nil || v.installed == nil {
 			return err
 		}
-		_, err = call(ctx, u, func() (*connect.Response[mihonv1.UninstallExtensionResponse], error) {
+		_, err = change(ctx, u, func() (*connect.Response[mihonv1.UninstallExtensionResponse], error) {
 			return u.extensions.UninstallExtension(ctx, connect.NewRequest(&mihonv1.UninstallExtensionRequest{PkgName: r.GetPackageId()}))
 		})
 		if err == nil {
@@ -392,7 +392,7 @@ func (p *Plugin) SetPackageSettings(ctx context.Context, r *sourcev1.SetPackageS
 		if v.installed == nil {
 			return plugin.Errorf(plugin.CodeFailedPrecondition, "install %q before setting its languages", r.GetPackageId())
 		}
-		_, err = call(ctx, u, func() (*connect.Response[mihonv1.SetExtensionLanguagesResponse], error) {
+		_, err = change(ctx, u, func() (*connect.Response[mihonv1.SetExtensionLanguagesResponse], error) {
 			return u.extensions.SetExtensionLanguages(ctx, connect.NewRequest(&mihonv1.SetExtensionLanguagesRequest{
 				PkgName: r.GetPackageId(), EnabledLangs: r.GetSettings().GetEnabledLangs(),
 			}))

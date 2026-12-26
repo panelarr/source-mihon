@@ -65,8 +65,8 @@ func (p *Plugin) RefreshOrigin(ctx context.Context, r *sourcev1.RefreshOriginReq
 		if err != nil {
 			return err
 		}
-		res, err := call(ctx, u, func() (*connect.Response[mihonv1.RefreshStoreResponse], error) {
-			return u.stores.RefreshStore(ctx, connect.NewRequest(&mihonv1.RefreshStoreRequest{StoreId: r.GetOriginId()}))
+		res, err := change(ctx, u, func() (*connect.Response[mihonv1.RefreshStoreResponse], error) {
+			return u.downloads.RefreshStore(ctx, connect.NewRequest(&mihonv1.RefreshStoreRequest{StoreId: r.GetOriginId()}))
 		})
 		if err != nil {
 			return storeFailure(err)
@@ -93,7 +93,7 @@ func (p *Plugin) ReloadPackage(ctx context.Context, r *sourcev1.ReloadPackageReq
 		if v.installed == nil {
 			return plugin.Errorf(plugin.CodeFailedPrecondition, "package %q isn't installed", r.GetPackageId())
 		}
-		_, err = call(ctx, u, func() (*connect.Response[mihonv1.ReloadExtensionResponse], error) {
+		_, err = change(ctx, u, func() (*connect.Response[mihonv1.ReloadExtensionResponse], error) {
 			return u.extensions.ReloadExtension(ctx, connect.NewRequest(&mihonv1.ReloadExtensionRequest{PkgName: r.GetPackageId()}))
 		})
 		if err != nil {

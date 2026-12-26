@@ -4,7 +4,8 @@
 
 Every `panelarr.source.v1` call goes to mihon-source over gRPC with the API key: sources, browsing, search, URL resolving, series, chapters, pages, images (streamed), settings and network profiles. Source IDs, keys and results are mihon-source's, unchanged, including each source's health from mihon-source's own checks.
 
-- **Retries:** while mihon-source can't be reached (no connection can be made, or it drops before an answer), a call is tried three times (after 200 ms and 800 ms). If a request was sent and nothing comes back within 150 seconds (mihon-source itself gives up after 2 minutes), it fails with `DEADLINE_EXCEEDED` and is not sent again. An error mihon-source answered with is passed on at once, whatever its code. Failures of a source behind mihon-source (a site down, a challenge) are not retried here: mihon-source already deals with them, and the host decides what to retry.
+- **Retries:** calls that only read are tried three times (after 200 ms and 800 ms) while mihon-source can't be reached: no connection can be made, or it drops before an answer. Calls that change something (source settings, network profiles, adding and refreshing stores, installing, removing, reloading and configuring extensions, health-check settings, starting and cancelling job runs) are tried again only when no connection could be made. If such a request may have arrived and no answer came back, the error says that whether the change was made is unknown. An error mihon-source answered with is passed on at once, whatever its code. Failures of a source behind mihon-source (a site down, a challenge) are not retried here: mihon-source already deals with them, and the host decides what to retry.
+- **Time limits:** a request that gets no answer fails with `DEADLINE_EXCEEDED` and is not sent again. Adding and refreshing a store and installing an extension download files, so they get 5½ minutes (mihon-source gives a download 5); every other call gets 150 seconds (mihon-source gives a source 2 minutes).
 - **Caching:** mihon-source caches results (lists, details, pages, filters) and accepts `refresh` on series and chapters, so source-mihon adds no cache of its own.
 - **Icons:** mihon-source gives icon paths relative to itself. Standalone, source-mihon serves the same paths (`GET /v1/sources/{id}/icon`, with the plugin's key) by fetching them from mihon-source. Managed plugins have no address, so those icons are left out.
 
@@ -15,6 +16,7 @@ mihon-source's errors pass through with their code, reason (`SOURCE_DOWN`, `RATE
 | Situation | Answer |
 |---|---|
 | mihon-source can't be reached | `UNAVAILABLE`, reason `SOURCE_DOWN`, "mihon-source at … can't be reached" |
+| no answer to a change that may have arrived | `UNAVAILABLE`, reason `SOURCE_DOWN`, "… whether the change was made is unknown" |
 | the API key is rejected | `FAILED_PRECONDITION`, "check the plugin's api_key" |
 | the key lacks a scope | `FAILED_PRECONDITION`, naming the call |
 

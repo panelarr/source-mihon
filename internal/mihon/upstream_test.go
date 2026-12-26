@@ -136,6 +136,20 @@ func TestCallerDeadlineIsNotUnreachable(t *testing.T) {
 	}
 }
 
+func TestTimeLimits(t *testing.T) {
+	u := newUpstream(Settings{URL: DefaultURL})
+	t.Cleanup(u.close)
+	limit := func(hc *http.Client) time.Duration { return hc.Transport.(*http.Transport).ResponseHeaderTimeout }
+	if got := limit(u.http); got != 150*time.Second {
+		t.Errorf("most calls wait %s", got)
+	}
+	// Longer than the 5 minutes mihon-source gives a download, and within the
+	// 10 the server gives a package task.
+	if got := limit(u.downloadHTTP); got <= 5*time.Minute || got >= 10*time.Minute {
+		t.Errorf("downloads wait %s", got)
+	}
+}
+
 // newSilentServer accepts requests and never answers them.
 func newSilentServer(t *testing.T, tls bool) *httptest.Server {
 	t.Helper()
