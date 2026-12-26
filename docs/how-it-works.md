@@ -4,7 +4,7 @@
 
 Every `panelarr.source.v1` call goes to mihon-source over gRPC with the API key: sources, browsing, search, URL resolving, series, chapters, pages, images (streamed), settings and network profiles. Source IDs, keys and results are mihon-source's, unchanged, including each source's health from mihon-source's own checks.
 
-- **Retries:** while mihon-source can't be reached, a call is tried three times (after 200 ms and 800 ms). Failures of a source behind mihon-source (a site down, a challenge) are not retried here: mihon-source already deals with them, and the host decides what to retry.
+- **Retries:** while mihon-source can't be reached (no connection can be made, or it drops before an answer), a call is tried three times (after 200 ms and 800 ms). If a request was sent and nothing comes back within 150 seconds (mihon-source itself gives up after 2 minutes), it fails with `DEADLINE_EXCEEDED` and is not sent again. An error mihon-source answered with is passed on at once, whatever its code. Failures of a source behind mihon-source (a site down, a challenge) are not retried here: mihon-source already deals with them, and the host decides what to retry.
 - **Caching:** mihon-source caches results (lists, details, pages, filters) and accepts `refresh` on series and chapters, so source-mihon adds no cache of its own.
 - **Icons:** mihon-source gives icon paths relative to itself. Standalone, source-mihon serves the same paths (`GET /v1/sources/{id}/icon`, with the plugin's key) by fetching them from mihon-source. Managed plugins have no address, so those icons are left out.
 
@@ -70,6 +70,6 @@ Each source's settings (its Mihon preferences) pass through: `GetSettingsSchema`
 
 ## Health and metrics
 
-- `Health`: not serving while mihon-source can't be reached; degraded when mihon-source is (e.g. an extension failed to load) or when keeping stores and extensions failed; serving otherwise. `GET /healthz` answers while the process runs.
+- `Health`: not serving while mihon-source can't be reached or answers the health check with an error (the message says which); degraded when mihon-source is (e.g. an extension failed to load) or when keeping stores and extensions failed; serving otherwise. `GET /healthz` answers while the process runs.
 - `GET /metrics` (standalone, with the plugin's key): `source_mihon_calls_total{method,code,reason}`, `source_mihon_package_ops_total{op,outcome}`, `source_mihon_call_duration_seconds{method}`, `source_mihon_upstream_up`, `source_mihon_sources`, `source_mihon_store_syncs_total{outcome}`, plus Go runtime and process metrics.
 - Logs are JSON on standard error. Keys and credentials are never logged.

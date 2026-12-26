@@ -5,7 +5,9 @@ package mihon
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -15,6 +17,11 @@ import (
 
 	"github.com/panelarr/source-mihon/gen/panelarr/mihon/v1/mihonv1connect"
 )
+
+// headerTimeout is how long to wait for mihon-source to start answering. It
+// gives up on a call itself after 2 minutes and says why, so this is a little
+// longer: its answer should arrive before we stop listening.
+const headerTimeout = 150 * time.Second
 
 // upstream is one mihon-source: its source API, its store and extension
 // admin APIs, and plain HTTP for icons. All calls speak gRPC with the API
@@ -35,7 +42,7 @@ func newUpstream(s Settings) *upstream {
 	tr.Protocols.SetHTTP1(true)
 	tr.Protocols.SetHTTP2(true)
 	tr.Protocols.SetUnencryptedHTTP2(true)
-	tr.ResponseHeaderTimeout = 2 * time.Minute
+	tr.ResponseHeaderTimeout = headerTimeout
 	hc := &http.Client{Transport: tr}
 	opts := []connect.ClientOption{
 		connect.WithGRPC(),
@@ -86,21 +93,33 @@ func (b bearer) WrapStreamingHandler(next connect.StreamingHandlerFunc) connect.
 // retries is how often a call is retried when mihon-source can't be reached.
 var retryDelays = []time.Duration{200 * time.Millisecond, 800 * time.Millisecond}
 
-// answered is an error mihon-source answered with. It was reachable, so the
-// failure is about the request (e.g. a store it couldn't fetch), not about
-// mihon-source.
-type answered struct{ err *plugin.Error }
+// isAnswer reports whether mihon-source answered with err, as opposed to the
+// client failing on its own. It was reachable then, so the failure is about the
+// request (e.g. a store it couldn't fetch), not about mihon-source. It holds for
+// the admin clients' Connect errors and for the source client's *plugin.Error,
+// which keeps the Connect error as its cause.
+func isAnswer(err error) bool { return connect.IsWireError(err) }
 
-func (a *answered) Error() string { return a.err.Error() }
+// dialFailed reports whether no connection to mihon-source could be made
+// (refused, DNS, dial timeout), so the request was never sent and any call can
+// be repeated.
+func dialFailed(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
+}
 
-func (a *answered) Unwrap() error { return a.err }
+// headerTimedOut reports whether the request was sent and nothing came back
+// within headerTimeout. net/http has no exported value for this, and only its
+// HTTP/1 error matches context.DeadlineExceeded; the message is common to both.
+func headerTimedOut(err error) bool {
+	return err != nil && !isAnswer(err) && strings.Contains(err.Error(), "timeout awaiting response headers")
+}
 
 // unreachable reports whether err means mihon-source itself couldn't be
 // reached (as opposed to a source failing behind it, which carries a reason,
 // or anything mihon-source answered).
 func unreachable(err error) bool {
-	var a *answered
-	if errors.As(err, &a) {
+	if isAnswer(err) {
 		return false
 	}
 	code := plugin.ErrorCode(err)
@@ -126,17 +145,19 @@ func (u *upstream) mapError(err error) error {
 }
 
 // call runs f against mihon-source, retrying while mihon-source can't be
-// reached (every source call is safe to repeat).
+// reached. A call mihon-source didn't answer in time isn't repeated: it may
+// still be working on it.
 func call[T any](ctx context.Context, u *upstream, f func() (T, error)) (T, error) {
-	// The admin clients return Connect errors, which tell whether mihon-source
-	// answered; the source client already returns *plugin.Error.
 	try := func() (T, error) {
 		res, err := f()
-		var ce *connect.Error
-		if errors.As(err, &ce) && connect.IsWireError(ce) {
-			var pe *plugin.Error
-			if errors.As(plugin.FromConnectError(err), &pe) {
-				return res, &answered{err: pe}
+		// The HTTP client's own timeouts can look like an expired context. While
+		// the caller still has time, they are about mihon-source.
+		if ctx.Err() == nil {
+			switch {
+			case dialFailed(err):
+				return res, plugin.Errorf(plugin.CodeUnavailable, "%v", err)
+			case headerTimedOut(err):
+				return res, plugin.Errorf(connect.CodeDeadlineExceeded, "mihon-source at %s didn't answer in time: %v", u.url, err)
 			}
 		}
 		return res, plugin.FromConnectError(err)

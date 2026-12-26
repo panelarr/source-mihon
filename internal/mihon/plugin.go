@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -188,10 +189,14 @@ func (p *Plugin) Health(ctx context.Context, _ *sourcev1.HealthRequest) (*source
 	h, err := u.source.Health(ctx)
 	if err != nil {
 		p.metrics.upstreamUp(false)
+		message := "mihon-source at " + u.url + " can't be reached"
+		if isAnswer(err) {
+			message = fmt.Sprintf("mihon-source at %s answered with an error: %v", u.url, u.mapError(err))
+		}
 		return &sourcev1.HealthResponse{
 			InstanceId: instanceID(""),
 			Status:     sourcev1.HealthStatus_HEALTH_STATUS_NOT_SERVING,
-			Message:    "mihon-source at " + u.url + " can't be reached",
+			Message:    message,
 		}, nil
 	}
 	p.metrics.upstreamUp(true)
@@ -447,7 +452,12 @@ func (p *Plugin) fetchImage(ctx context.Context, r *sourcev1.FetchImageRequest, 
 			return nil
 		}
 		if err != nil {
-			return u.mapError(err)
+			// Unless mihon-source said why or the caller gave up, the connection
+			// was lost, whatever the code (a cut message is "invalid argument").
+			if isAnswer(err) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
+				return u.mapError(err)
+			}
+			return plugin.ErrSourceDown("lost the connection to mihon-source at %s during an image: %v", u.url, err)
 		}
 		if err := send(msg); err != nil {
 			return err

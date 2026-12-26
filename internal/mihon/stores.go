@@ -236,11 +236,10 @@ func failure(what string, err error) string {
 	if errors.As(err, &pe) {
 		msg = pe.Message
 	}
-	var a *answered
 	switch {
 	case plugin.ErrorReason(err) == reasonFetchFailed,
 		// mihon-source versions without reasons: it answered, so the download failed.
-		plugin.ErrorReason(err) == "" && errors.As(err, &a) && plugin.ErrorCode(err) == plugin.CodeUnavailable:
+		plugin.ErrorReason(err) == "" && isAnswer(err) && plugin.ErrorCode(err) == plugin.CodeUnavailable:
 		return fmt.Sprintf("%s couldn't be fetched: %s", what, msg)
 	case plugin.ErrorReason(err) == reasonInvalid:
 		return fmt.Sprintf("%s can't be used: %s", what, msg)
