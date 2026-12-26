@@ -175,7 +175,7 @@ func sameURL(a, b string) bool {
 
 func (s *storeSync) reconcileWith(ctx context.Context, u *upstream, set *Settings, run *jobs.Run) []string {
 	var problems []string
-	listed, err := call(ctx, u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
+	listed, err := read(ctx, u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
 		return u.stores.ListStores(ctx, connect.NewRequest(&mihonv1.ListStoresRequest{}))
 	})
 	if err != nil {
@@ -201,7 +201,7 @@ func (s *storeSync) reconcileWith(ctx context.Context, u *upstream, set *Setting
 	if len(set.Extensions) == 0 {
 		return problems
 	}
-	avail, err := call(ctx, u, func() (*connect.Response[mihonv1.ListAvailableResponse], error) {
+	avail, err := read(ctx, u, func() (*connect.Response[mihonv1.ListAvailableResponse], error) {
 		return u.stores.ListAvailable(ctx, connect.NewRequest(&mihonv1.ListAvailableRequest{}))
 	})
 	if err != nil {
@@ -298,7 +298,7 @@ func (s *storeSync) syncHealthChecks(ctx context.Context, u *upstream, set *Sett
 			want.Interval = durationpb.New(every)
 		}
 	}
-	cur, err := call(ctx, u, func() (*connect.Response[mihonv1.GetHealthCheckScheduleResponse], error) {
+	cur, err := read(ctx, u, func() (*connect.Response[mihonv1.GetHealthCheckScheduleResponse], error) {
 		return u.extensions.GetHealthCheckSchedule(ctx, connect.NewRequest(&mihonv1.GetHealthCheckScheduleRequest{}))
 	})
 	if plugin.ErrorCode(err) == plugin.CodeUnimplemented {

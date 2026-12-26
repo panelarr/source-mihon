@@ -63,7 +63,7 @@ func (c *catalogue) lookup(id string) (lang, pkg string, ok bool) {
 // sourcePackages maps every installed source to its extension, or nil when
 // mihon-source won't tell (e.g. the key has no admin scope).
 func (p *Plugin) sourcePackages(ctx context.Context, u *upstream) map[string]string {
-	res, err := call(ctx, u, func() (*connect.Response[mihonv1.ListExtensionsResponse], error) {
+	res, err := read(ctx, u, func() (*connect.Response[mihonv1.ListExtensionsResponse], error) {
 		return u.extensions.ListExtensions(ctx, connect.NewRequest(&mihonv1.ListExtensionsRequest{}))
 	})
 	if err != nil {
@@ -82,7 +82,7 @@ func (p *Plugin) sourcePackages(ctx context.Context, u *upstream) map[string]str
 // refreshCatalogue lists mihon-source's sources and remembers their languages
 // and packages. It returns them unfiltered.
 func (p *Plugin) refreshCatalogue(ctx context.Context, u *upstream, lang string) ([]*sourcev1.Source, error) {
-	res, err := call(ctx, u, func() (*sourcev1.ListSourcesResponse, error) {
+	res, err := read(ctx, u, func() (*sourcev1.ListSourcesResponse, error) {
 		return u.source.ListSources(ctx, &sourcev1.ListSourcesRequest{Lang: lang})
 	})
 	if err != nil {

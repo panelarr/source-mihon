@@ -57,13 +57,13 @@ func TestTransportFailuresAreUnreachableAndRetried(t *testing.T) {
 				}
 			}
 			var attempts int
-			_, err := call(context.Background(), u, func() (*sourcev1.ListSourcesResponse, error) {
+			_, err := read(context.Background(), u, func() (*sourcev1.ListSourcesResponse, error) {
 				attempts++
 				return u.source.ListSources(context.Background(), &sourcev1.ListSourcesRequest{})
 			})
 			check("source", attempts, err)
 			attempts = 0
-			_, err = call(context.Background(), u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
+			_, err = read(context.Background(), u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
 				attempts++
 				return u.stores.ListStores(context.Background(), connect.NewRequest(&mihonv1.ListStoresRequest{}))
 			})
@@ -103,13 +103,13 @@ func TestNoAnswerInTimeIsNotRetried(t *testing.T) {
 				}
 			}
 			var attempts int
-			_, err := call(context.Background(), u, func() (*sourcev1.ListSourcesResponse, error) {
+			_, err := read(context.Background(), u, func() (*sourcev1.ListSourcesResponse, error) {
 				attempts++
 				return u.source.ListSources(context.Background(), &sourcev1.ListSourcesRequest{})
 			})
 			check("source", attempts, err)
 			attempts = 0
-			_, err = call(context.Background(), u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
+			_, err = read(context.Background(), u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
 				attempts++
 				return u.stores.ListStores(context.Background(), connect.NewRequest(&mihonv1.ListStoresRequest{}))
 			})
@@ -127,7 +127,7 @@ func TestCallerDeadlineIsNotUnreachable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	var attempts atomic.Int32
-	_, err := call(ctx, u, func() (*sourcev1.ListSourcesResponse, error) {
+	_, err := read(ctx, u, func() (*sourcev1.ListSourcesResponse, error) {
 		attempts.Add(1)
 		return u.source.ListSources(ctx, &sourcev1.ListSourcesRequest{})
 	})

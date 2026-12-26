@@ -37,19 +37,19 @@ type packageWorld struct {
 }
 
 func (p *Plugin) world(ctx context.Context, u *upstream) (*packageWorld, error) {
-	stores, err := call(ctx, u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
+	stores, err := read(ctx, u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
 		return u.stores.ListStores(ctx, connect.NewRequest(&mihonv1.ListStoresRequest{}))
 	})
 	if err != nil {
 		return nil, err
 	}
-	avail, err := call(ctx, u, func() (*connect.Response[mihonv1.ListAvailableResponse], error) {
+	avail, err := read(ctx, u, func() (*connect.Response[mihonv1.ListAvailableResponse], error) {
 		return u.stores.ListAvailable(ctx, connect.NewRequest(&mihonv1.ListAvailableRequest{}))
 	})
 	if err != nil {
 		return nil, err
 	}
-	exts, err := call(ctx, u, func() (*connect.Response[mihonv1.ListExtensionsResponse], error) {
+	exts, err := read(ctx, u, func() (*connect.Response[mihonv1.ListExtensionsResponse], error) {
 		return u.extensions.ListExtensions(ctx, connect.NewRequest(&mihonv1.ListExtensionsRequest{}))
 	})
 	if err != nil {
@@ -359,12 +359,21 @@ func (p *Plugin) UpdatePackage(ctx context.Context, r *sourcev1.UpdatePackageReq
 	return &sourcev1.UpdatePackageResponse{Package: pkg}, nil
 }
 
-// UninstallPackage removes the package; one that isn't installed is a no-op.
+// UninstallPackage removes the package. One that isn't installed is a no-op,
+// whether or not a store offers it.
 func (p *Plugin) UninstallPackage(ctx context.Context, r *sourcev1.UninstallPackageRequest) (*sourcev1.UninstallPackageResponse, error) {
 	err := p.op("UninstallPackage", func() error {
-		u, _, v, err := p.lookup(ctx, r.GetPackageId())
-		if err != nil || v.installed == nil {
+		u, err := p.upstream()
+		if err != nil {
 			return err
+		}
+		// A failed read of the stores or extensions is an error, not "not installed".
+		w, err := p.world(ctx, u)
+		if err != nil {
+			return err
+		}
+		if v, ok := w.packages[r.GetPackageId()]; !ok || v.installed == nil {
+			return nil
 		}
 		_, err = change(ctx, u, func() (*connect.Response[mihonv1.UninstallExtensionResponse], error) {
 			return u.extensions.UninstallExtension(ctx, connect.NewRequest(&mihonv1.UninstallExtensionRequest{PkgName: r.GetPackageId()}))

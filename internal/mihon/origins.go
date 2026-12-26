@@ -34,7 +34,7 @@ func (p *Plugin) ListOrigins(ctx context.Context, _ *sourcev1.ListOriginsRequest
 		if err != nil {
 			return err
 		}
-		stores, err := call(ctx, u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
+		stores, err := read(ctx, u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
 			return u.stores.ListStores(ctx, connect.NewRequest(&mihonv1.ListStoresRequest{}))
 		})
 		if err != nil {

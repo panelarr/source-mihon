@@ -166,10 +166,14 @@ func (u *upstream) mapError(err error) error {
 	return err
 }
 
-// call runs f, which only reads from mihon-source, retrying while
+// Every call to mihon-source goes through read or change. A new call that
+// changes something must use change, never read: read repeats a request that
+// may already have arrived.
+//
+// read runs f, which only reads from mihon-source, retrying while
 // mihon-source can't be reached. A call mihon-source didn't answer in time
 // isn't repeated: it may still be working on it.
-func call[T any](ctx context.Context, u *upstream, f func() (T, error)) (T, error) {
+func read[T any](ctx context.Context, u *upstream, f func() (T, error)) (T, error) {
 	return send(ctx, u, false, f)
 }
 

@@ -46,10 +46,14 @@ type fakeStores struct {
 	addErr     error
 	installErr error
 	refreshErr error
+	listErr    error
 	admin      *fakeAdmin
 }
 
 func (f *fakeStores) ListStores(context.Context, *connect.Request[mihonv1.ListStoresRequest]) (*connect.Response[mihonv1.ListStoresResponse], error) {
+	if f.listErr != nil {
+		return nil, f.listErr
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return connect.NewResponse(&mihonv1.ListStoresResponse{Stores: f.stores}), nil

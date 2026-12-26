@@ -82,7 +82,7 @@ func (p *Plugin) ListJobs(ctx context.Context, r *sourcev1.ListJobsRequest) (*so
 	if err != nil {
 		return nil, err
 	}
-	theirs, err := upstreamJobs(ctx, p, "ListJobs", call[*connect.Response[mihonv1.ListJobsResponse]], r, &mihonv1.ListJobsRequest{}, &sourcev1.ListJobsResponse{},
+	theirs, err := upstreamJobs(ctx, p, "ListJobs", read[*connect.Response[mihonv1.ListJobsResponse]], r, &mihonv1.ListJobsRequest{}, &sourcev1.ListJobsResponse{},
 		func(c *upstream, ctx context.Context, r *connect.Request[mihonv1.ListJobsRequest]) (*connect.Response[mihonv1.ListJobsResponse], error) {
 			return c.jobs.ListJobs(ctx, r)
 		})
@@ -102,7 +102,7 @@ func (p *Plugin) GetJob(ctx context.Context, r *sourcev1.GetJobRequest) (*source
 	if ownJob(r.GetJobId()) {
 		return p.jobs.GetJob(ctx, r)
 	}
-	return upstreamJobs(ctx, p, "GetJob", call[*connect.Response[mihonv1.GetJobResponse]], r, &mihonv1.GetJobRequest{}, &sourcev1.GetJobResponse{},
+	return upstreamJobs(ctx, p, "GetJob", read[*connect.Response[mihonv1.GetJobResponse]], r, &mihonv1.GetJobRequest{}, &sourcev1.GetJobResponse{},
 		func(c *upstream, ctx context.Context, r *connect.Request[mihonv1.GetJobRequest]) (*connect.Response[mihonv1.GetJobResponse], error) {
 			return c.jobs.GetJob(ctx, r)
 		})
@@ -112,7 +112,7 @@ func (p *Plugin) ListJobRuns(ctx context.Context, r *sourcev1.ListJobRunsRequest
 	if ownJob(r.GetJobId()) {
 		return p.jobs.ListJobRuns(ctx, r)
 	}
-	return upstreamJobs(ctx, p, "ListJobRuns", call[*connect.Response[mihonv1.ListJobRunsResponse]], r, &mihonv1.ListJobRunsRequest{}, &sourcev1.ListJobRunsResponse{},
+	return upstreamJobs(ctx, p, "ListJobRuns", read[*connect.Response[mihonv1.ListJobRunsResponse]], r, &mihonv1.ListJobRunsRequest{}, &sourcev1.ListJobRunsResponse{},
 		func(c *upstream, ctx context.Context, r *connect.Request[mihonv1.ListJobRunsRequest]) (*connect.Response[mihonv1.ListJobRunsResponse], error) {
 			return c.jobs.ListJobRuns(ctx, r)
 		})
@@ -122,7 +122,7 @@ func (p *Plugin) GetJobRun(ctx context.Context, r *sourcev1.GetJobRunRequest) (*
 	if ownRun(r.GetRunId()) {
 		return p.jobs.GetJobRun(ctx, r)
 	}
-	return upstreamJobs(ctx, p, "GetJobRun", call[*connect.Response[mihonv1.GetJobRunResponse]], r, &mihonv1.GetJobRunRequest{}, &sourcev1.GetJobRunResponse{},
+	return upstreamJobs(ctx, p, "GetJobRun", read[*connect.Response[mihonv1.GetJobRunResponse]], r, &mihonv1.GetJobRunRequest{}, &sourcev1.GetJobRunResponse{},
 		func(c *upstream, ctx context.Context, r *connect.Request[mihonv1.GetJobRunRequest]) (*connect.Response[mihonv1.GetJobRunResponse], error) {
 			return c.jobs.GetJobRun(ctx, r)
 		})

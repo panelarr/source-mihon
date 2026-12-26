@@ -4,6 +4,7 @@ package mihon_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -147,6 +148,43 @@ func TestInstallUpdateUninstall(t *testing.T) {
 		}
 	}
 	if strings.Join(up.admin.uninstalls, ",") != "multi.comics" {
+		t.Fatalf("uninstalls: %v", up.admin.uninstalls)
+	}
+}
+
+// An extension installed by other means that no store offers is removed once;
+// after that, and for one that was never installed, uninstalling is a no-op.
+func TestUninstallOfUnofferedPackage(t *testing.T) {
+	up := newUpstream(t, plugintest.New())
+	up.admin.put(&mihonv1.Extension{PkgName: "orphan.comics", VersionName: "1.0"})
+	p := newPlugin(t, up, nil, false)
+	ctx := context.Background()
+
+	for range 2 {
+		if _, err := p.UninstallPackage(ctx, &sourcev1.UninstallPackageRequest{PackageId: "orphan.comics"}); err != nil {
+			t.Fatalf("uninstall: %v", err)
+		}
+	}
+	if _, err := p.UninstallPackage(ctx, &sourcev1.UninstallPackageRequest{PackageId: "never.comics"}); err != nil {
+		t.Fatalf("uninstall of a package nothing offers: %v", err)
+	}
+	if strings.Join(up.admin.uninstalls, ",") != "orphan.comics" {
+		t.Fatalf("uninstalls: %v", up.admin.uninstalls)
+	}
+}
+
+// When the stores can't be listed, uninstalling isn't a no-op: the package may
+// still be installed, so the error stands and nothing is removed.
+func TestUninstallFailsWhenStoresCantBeListed(t *testing.T) {
+	up := newUpstream(t, plugintest.New())
+	up.admin.put(&mihonv1.Extension{PkgName: "orphan.comics", VersionName: "1.0"})
+	up.stores.listErr = connect.NewError(connect.CodeNotFound, errors.New("no stores"))
+	p := newPlugin(t, up, nil, false)
+
+	if _, err := p.UninstallPackage(context.Background(), &sourcev1.UninstallPackageRequest{PackageId: "orphan.comics"}); err == nil {
+		t.Fatal("uninstall answered OK although the stores couldn't be listed")
+	}
+	if len(up.admin.uninstalls) != 0 {
 		t.Fatalf("uninstalls: %v", up.admin.uninstalls)
 	}
 }
