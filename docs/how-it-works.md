@@ -4,7 +4,7 @@
 
 Every `panelarr.source.v1` call goes to mihon-source over gRPC with the API key: sources, browsing, search, URL resolving, series, chapters, pages, images (streamed), settings and network profiles. Source IDs, keys and results are mihon-source's, unchanged, including each source's health from mihon-source's own checks.
 
-- **Retries:** while mihon-source can't be reached (the connection fails, or nothing comes back before the plugin's own timeouts), a call is tried three times (after 200 ms and 800 ms). An error mihon-source answered with is passed on at once, whatever its code. Failures of a source behind mihon-source (a site down, a challenge) are not retried here: mihon-source already deals with them, and the host decides what to retry.
+- **Retries:** while mihon-source can't be reached (no connection can be made, or it drops before an answer), a call is tried three times (after 200 ms and 800 ms). If a request was sent and nothing comes back within 150 seconds (mihon-source itself gives up after 2 minutes), it fails with `DEADLINE_EXCEEDED` and is not sent again. An error mihon-source answered with is passed on at once, whatever its code. Failures of a source behind mihon-source (a site down, a challenge) are not retried here: mihon-source already deals with them, and the host decides what to retry.
 - **Caching:** mihon-source caches results (lists, details, pages, filters) and accepts `refresh` on series and chapters, so source-mihon adds no cache of its own.
 - **Icons:** mihon-source gives icon paths relative to itself. Standalone, source-mihon serves the same paths (`GET /v1/sources/{id}/icon`, with the plugin's key) by fetching them from mihon-source. Managed plugins have no address, so those icons are left out.
 

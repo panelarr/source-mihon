@@ -452,7 +452,12 @@ func (p *Plugin) fetchImage(ctx context.Context, r *sourcev1.FetchImageRequest, 
 			return nil
 		}
 		if err != nil {
-			return u.mapError(err)
+			// Unless mihon-source said why or the caller gave up, the connection
+			// was lost, whatever the code (a cut message is "invalid argument").
+			if isAnswer(err) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
+				return u.mapError(err)
+			}
+			return plugin.ErrSourceDown("lost the connection to mihon-source at %s during an image: %v", u.url, err)
 		}
 		if err := send(msg); err != nil {
 			return err

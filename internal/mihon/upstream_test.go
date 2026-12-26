@@ -23,10 +23,7 @@ import (
 func TestTransportFailuresAreUnreachableAndRetried(t *testing.T) {
 	refused := httptest.NewServer(nil)
 	refused.Close()
-	hang := make(chan struct{})
-	silent := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
-	t.Cleanup(silent.Close)
-	t.Cleanup(func() { close(hang) })
+	silent := newSilentServer(t, false)
 
 	cases := []struct {
 		name  string
@@ -41,9 +38,6 @@ func TestTransportFailuresAreUnreachableAndRetried(t *testing.T) {
 		}},
 		{name: "dial timeout", url: silent.URL, setup: func(tr *http.Transport) {
 			tr.DialContext = (&net.Dialer{Timeout: time.Nanosecond}).DialContext
-		}},
-		{name: "no answer in time", url: silent.URL, setup: func(tr *http.Transport) {
-			tr.ResponseHeaderTimeout = 20 * time.Millisecond
 		}},
 	}
 	for _, c := range cases {
@@ -78,12 +72,55 @@ func TestTransportFailuresAreUnreachableAndRetried(t *testing.T) {
 	}
 }
 
+// A request mihon-source got and hasn't answered may still be running, so it
+// isn't sent again. Over TLS the client speaks HTTP/2, which words the timeout
+// its own way.
+func TestNoAnswerInTimeIsNotRetried(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		tls  bool
+	}{{name: "HTTP"}, {name: "HTTPS", tls: true}} {
+		t.Run(c.name, func(t *testing.T) {
+			silent := newSilentServer(t, c.tls)
+			u := newUpstream(Settings{URL: silent.URL})
+			t.Cleanup(u.close)
+			tr := u.http.Transport.(*http.Transport)
+			tr.ResponseHeaderTimeout = 50 * time.Millisecond
+			if c.tls {
+				tr.TLSClientConfig = silent.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+			}
+			check := func(client string, attempts int, err error) {
+				t.Helper()
+				if attempts != 1 {
+					t.Errorf("%s client: %d attempts", client, attempts)
+				}
+				if plugin.ErrorCode(err) != connect.CodeDeadlineExceeded || plugin.ErrorReason(err) != "" ||
+					!strings.Contains(err.Error(), "didn't answer in time") || strings.Contains(err.Error(), "can't be reached") {
+					t.Errorf("%s client: %v", client, err)
+				}
+				if c.tls && !strings.Contains(err.Error(), "http2:") {
+					t.Errorf("%s client didn't use HTTP/2: %v", client, err)
+				}
+			}
+			var attempts int
+			_, err := call(context.Background(), u, func() (*sourcev1.ListSourcesResponse, error) {
+				attempts++
+				return u.source.ListSources(context.Background(), &sourcev1.ListSourcesRequest{})
+			})
+			check("source", attempts, err)
+			attempts = 0
+			_, err = call(context.Background(), u, func() (*connect.Response[mihonv1.ListStoresResponse], error) {
+				attempts++
+				return u.stores.ListStores(context.Background(), connect.NewRequest(&mihonv1.ListStoresRequest{}))
+			})
+			check("admin", attempts, err)
+		})
+	}
+}
+
 // The caller running out of time says nothing about mihon-source.
 func TestCallerDeadlineIsNotUnreachable(t *testing.T) {
-	hang := make(chan struct{})
-	silent := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
-	t.Cleanup(silent.Close)
-	t.Cleanup(func() { close(hang) })
+	silent := newSilentServer(t, false)
 	u := newUpstream(Settings{URL: silent.URL})
 	t.Cleanup(u.close)
 
@@ -97,4 +134,20 @@ func TestCallerDeadlineIsNotUnreachable(t *testing.T) {
 	if attempts.Load() != 1 || plugin.ErrorCode(err) != connect.CodeDeadlineExceeded || strings.Contains(err.Error(), "can't be reached") {
 		t.Fatalf("%d attempts: %v", attempts.Load(), err)
 	}
+}
+
+// newSilentServer accepts requests and never answers them.
+func newSilentServer(t *testing.T, tls bool) *httptest.Server {
+	t.Helper()
+	hang := make(chan struct{})
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	if tls {
+		s.EnableHTTP2 = true
+		s.StartTLS()
+	} else {
+		s.Start()
+	}
+	t.Cleanup(s.Close)
+	t.Cleanup(func() { close(hang) })
+	return s
 }
