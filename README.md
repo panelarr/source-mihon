@@ -9,7 +9,7 @@ flowchart LR
     M -- "extensions" --> W[(sites)]
 ```
 
-mihon-source does the work: it runs the extensions, caches results, checks source health and refreshes stores. source-mihon is the Panelarr side: it declares the configuration it needs, passes every call through (retrying while mihon-source can't be reached), and maps mihon-source's errors to the source API's.
+mihon-source does the work: it runs the extensions, caches results, checks source health and refreshes stores. source-mihon is the Panelarr side: it declares the configuration it needs, passes every call through (retrying while mihon-source can't be reached; a call that changes something only if it was never sent), and maps mihon-source's errors to the source API's.
 
 ## Running it
 

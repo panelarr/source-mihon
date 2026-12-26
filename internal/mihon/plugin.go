@@ -2,9 +2,10 @@
 
 // Package mihon is source-mihon: a Panelarr source plugin that serves the
 // sources of a mihon-source instance. Every source API call goes through to
-// mihon-source over gRPC (with retries while it can't be reached), network
-// profiles the host pushes are forwarded, and the extension stores and
-// extensions named in the plugin's configuration are kept in mihon-source.
+// mihon-source over gRPC (retrying while it can't be reached; a call that
+// changes something only if it was never sent), network profiles the host
+// pushes are forwarded, and the extension stores and extensions named in the
+// plugin's configuration are kept in mihon-source.
 package mihon
 
 import (
@@ -132,13 +133,25 @@ func (p *Plugin) upstream() (*upstream, error) {
 	return u, nil
 }
 
-// pass forwards one call to mihon-source and records it.
-func pass[Req, Res any](ctx context.Context, p *Plugin, method string, req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error)) (*Res, error) {
+// passRead forwards one call that only reads to mihon-source and records it.
+func passRead[Req, Res any](ctx context.Context, p *Plugin, method string, req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error)) (*Res, error) {
+	return forward(ctx, p, method, read[*Res], req, f)
+}
+
+// passChange is passRead for a call that changes something in mihon-source.
+func passChange[Req, Res any](ctx context.Context, p *Plugin, method string, req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error)) (*Res, error) {
+	return forward(ctx, p, method, change[*Res], req, f)
+}
+
+func forward[Req, Res any](ctx context.Context, p *Plugin, method string,
+	run func(context.Context, *upstream, func() (*Res, error)) (*Res, error),
+	req *Req, f func(client *upstream, ctx context.Context, req *Req) (*Res, error),
+) (*Res, error) {
 	started := time.Now()
 	u, err := p.upstream()
 	var res *Res
 	if err == nil {
-		res, err = call(ctx, u, func() (*Res, error) { return f(u, ctx, req) })
+		res, err = run(ctx, u, func() (*Res, error) { return f(u, ctx, req) })
 	}
 	p.metrics.call(method, err, time.Since(started))
 	return res, err
@@ -249,7 +262,7 @@ func (p *Plugin) ListSources(ctx context.Context, r *sourcev1.ListSourcesRequest
 }
 
 func (p *Plugin) GetSource(ctx context.Context, r *sourcev1.GetSourceRequest) (*sourcev1.GetSourceResponse, error) {
-	res, err := pass(ctx, p, "GetSource", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSourceRequest) (*sourcev1.GetSourceResponse, error) {
+	res, err := passRead(ctx, p, "GetSource", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSourceRequest) (*sourcev1.GetSourceResponse, error) {
 		return u.source.GetSource(ctx, r)
 	})
 	if err != nil {
@@ -281,7 +294,7 @@ func (p *Plugin) GetFilters(ctx context.Context, r *sourcev1.GetFiltersRequest) 
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "GetFilters", r, func(u *upstream, ctx context.Context, r *sourcev1.GetFiltersRequest) (*sourcev1.GetFiltersResponse, error) {
+	return passRead(ctx, p, "GetFilters", r, func(u *upstream, ctx context.Context, r *sourcev1.GetFiltersRequest) (*sourcev1.GetFiltersResponse, error) {
 		return u.source.GetFilters(ctx, r)
 	})
 }
@@ -290,7 +303,7 @@ func (p *Plugin) Popular(ctx context.Context, r *sourcev1.PopularRequest) (*sour
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "Popular", r, func(u *upstream, ctx context.Context, r *sourcev1.PopularRequest) (*sourcev1.PopularResponse, error) {
+	return passRead(ctx, p, "Popular", r, func(u *upstream, ctx context.Context, r *sourcev1.PopularRequest) (*sourcev1.PopularResponse, error) {
 		return u.source.Popular(ctx, r)
 	})
 }
@@ -299,7 +312,7 @@ func (p *Plugin) Latest(ctx context.Context, r *sourcev1.LatestRequest) (*source
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "Latest", r, func(u *upstream, ctx context.Context, r *sourcev1.LatestRequest) (*sourcev1.LatestResponse, error) {
+	return passRead(ctx, p, "Latest", r, func(u *upstream, ctx context.Context, r *sourcev1.LatestRequest) (*sourcev1.LatestResponse, error) {
 		return u.source.Latest(ctx, r)
 	})
 }
@@ -308,7 +321,7 @@ func (p *Plugin) Search(ctx context.Context, r *sourcev1.SearchRequest) (*source
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "Search", r, func(u *upstream, ctx context.Context, r *sourcev1.SearchRequest) (*sourcev1.SearchResponse, error) {
+	return passRead(ctx, p, "Search", r, func(u *upstream, ctx context.Context, r *sourcev1.SearchRequest) (*sourcev1.SearchResponse, error) {
 		return u.source.Search(ctx, r)
 	})
 }
@@ -319,7 +332,7 @@ func (p *Plugin) ResolveUrl(ctx context.Context, r *sourcev1.ResolveUrlRequest) 
 			return nil, err
 		}
 	}
-	res, err := pass(ctx, p, "ResolveUrl", r, func(u *upstream, ctx context.Context, r *sourcev1.ResolveUrlRequest) (*sourcev1.ResolveUrlResponse, error) {
+	res, err := passRead(ctx, p, "ResolveUrl", r, func(u *upstream, ctx context.Context, r *sourcev1.ResolveUrlRequest) (*sourcev1.ResolveUrlResponse, error) {
 		return u.source.ResolveUrl(ctx, r)
 	})
 	if err != nil {
@@ -335,7 +348,7 @@ func (p *Plugin) GetSeries(ctx context.Context, r *sourcev1.GetSeriesRequest) (*
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "GetSeries", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSeriesRequest) (*sourcev1.GetSeriesResponse, error) {
+	return passRead(ctx, p, "GetSeries", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSeriesRequest) (*sourcev1.GetSeriesResponse, error) {
 		return u.source.GetSeries(ctx, r)
 	})
 }
@@ -344,7 +357,7 @@ func (p *Plugin) ListChapters(ctx context.Context, r *sourcev1.ListChaptersReque
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "ListChapters", r, func(u *upstream, ctx context.Context, r *sourcev1.ListChaptersRequest) (*sourcev1.ListChaptersResponse, error) {
+	return passRead(ctx, p, "ListChapters", r, func(u *upstream, ctx context.Context, r *sourcev1.ListChaptersRequest) (*sourcev1.ListChaptersResponse, error) {
 		return u.source.ListChapters(ctx, r)
 	})
 }
@@ -353,7 +366,7 @@ func (p *Plugin) ListPages(ctx context.Context, r *sourcev1.ListPagesRequest) (*
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "ListPages", r, func(u *upstream, ctx context.Context, r *sourcev1.ListPagesRequest) (*sourcev1.ListPagesResponse, error) {
+	return passRead(ctx, p, "ListPages", r, func(u *upstream, ctx context.Context, r *sourcev1.ListPagesRequest) (*sourcev1.ListPagesResponse, error) {
 		return u.source.ListPages(ctx, r)
 	})
 }
@@ -362,7 +375,7 @@ func (p *Plugin) GetSettingsSchema(ctx context.Context, r *sourcev1.GetSettingsS
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "GetSettingsSchema", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSettingsSchemaRequest) (*sourcev1.GetSettingsSchemaResponse, error) {
+	return passRead(ctx, p, "GetSettingsSchema", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSettingsSchemaRequest) (*sourcev1.GetSettingsSchemaResponse, error) {
 		return u.source.GetSettingsSchema(ctx, r)
 	})
 }
@@ -371,7 +384,7 @@ func (p *Plugin) GetSettings(ctx context.Context, r *sourcev1.GetSettingsRequest
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "GetSettings", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSettingsRequest) (*sourcev1.GetSettingsResponse, error) {
+	return passRead(ctx, p, "GetSettings", r, func(u *upstream, ctx context.Context, r *sourcev1.GetSettingsRequest) (*sourcev1.GetSettingsResponse, error) {
 		return u.source.GetSettings(ctx, r)
 	})
 }
@@ -380,7 +393,7 @@ func (p *Plugin) SetSettings(ctx context.Context, r *sourcev1.SetSettingsRequest
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "SetSettings", r, func(u *upstream, ctx context.Context, r *sourcev1.SetSettingsRequest) (*sourcev1.SetSettingsResponse, error) {
+	return passChange(ctx, p, "SetSettings", r, func(u *upstream, ctx context.Context, r *sourcev1.SetSettingsRequest) (*sourcev1.SetSettingsResponse, error) {
 		return u.source.SetSettings(ctx, r)
 	})
 }
@@ -391,7 +404,7 @@ func (p *Plugin) GetNetworkProfile(ctx context.Context, r *sourcev1.GetNetworkPr
 	if err := p.offered(ctx, r.GetSourceId()); err != nil {
 		return nil, err
 	}
-	return pass(ctx, p, "GetNetworkProfile", r, func(u *upstream, ctx context.Context, r *sourcev1.GetNetworkProfileRequest) (*sourcev1.GetNetworkProfileResponse, error) {
+	return passRead(ctx, p, "GetNetworkProfile", r, func(u *upstream, ctx context.Context, r *sourcev1.GetNetworkProfileRequest) (*sourcev1.GetNetworkProfileResponse, error) {
 		return u.source.GetNetworkProfile(ctx, r.GetSourceId())
 	})
 }
@@ -399,7 +412,7 @@ func (p *Plugin) GetNetworkProfile(ctx context.Context, r *sourcev1.GetNetworkPr
 // SetNetworkProfile forwards the host's profile for a source to
 // mihon-source, which applies it to the source's requests.
 func (p *Plugin) SetNetworkProfile(ctx context.Context, r *sourcev1.SetNetworkProfileRequest) (*sourcev1.SetNetworkProfileResponse, error) {
-	res, err := pass(ctx, p, "SetNetworkProfile", r, func(u *upstream, ctx context.Context, r *sourcev1.SetNetworkProfileRequest) (*sourcev1.SetNetworkProfileResponse, error) {
+	res, err := passChange(ctx, p, "SetNetworkProfile", r, func(u *upstream, ctx context.Context, r *sourcev1.SetNetworkProfileRequest) (*sourcev1.SetNetworkProfileResponse, error) {
 		return &sourcev1.SetNetworkProfileResponse{}, u.source.SetNetworkProfile(ctx, r.GetSourceId(), r.GetProfile())
 	})
 	if err != nil {
@@ -426,7 +439,7 @@ func (p *Plugin) fetchImage(ctx context.Context, r *sourcev1.FetchImageRequest, 
 	if err != nil {
 		return err
 	}
-	stream, err := call(ctx, u, func() (*imageStream, error) {
+	stream, err := read(ctx, u, func() (*imageStream, error) {
 		s, err := u.source.FetchImage(ctx, r)
 		if err != nil {
 			return nil, err
