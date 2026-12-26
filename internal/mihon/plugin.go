@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"strings"
@@ -188,10 +189,14 @@ func (p *Plugin) Health(ctx context.Context, _ *sourcev1.HealthRequest) (*source
 	h, err := u.source.Health(ctx)
 	if err != nil {
 		p.metrics.upstreamUp(false)
+		message := "mihon-source at " + u.url + " can't be reached"
+		if isAnswer(err) {
+			message = fmt.Sprintf("mihon-source at %s answered with an error: %v", u.url, u.mapError(err))
+		}
 		return &sourcev1.HealthResponse{
 			InstanceId: instanceID(""),
 			Status:     sourcev1.HealthStatus_HEALTH_STATUS_NOT_SERVING,
-			Message:    "mihon-source at " + u.url + " can't be reached",
+			Message:    message,
 		}, nil
 	}
 	p.metrics.upstreamUp(true)
