@@ -20,7 +20,7 @@ const DefaultURL = "http://mihon-source:8902"
 // fails it is quoted back in the error, so it lets through anything that could
 // be an address, and so hold a secret: mihon-source judges those, and doesn't
 // quote them. Only a mistyped "off" or "default" fails.
-const webViewPattern = `"^(|off|default|[\\s\\S]*[.:/@?#=\\[][\\s\\S]*)$"`
+const webViewPattern = `"^(|off|default|[\\s\\S]*[.:\\/@?#=\\[][\\s\\S]*)$"`
 
 // configSchema is the configuration the plugin asks its host for.
 const configSchema = `{
