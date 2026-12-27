@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: Apache-2.0
+
+syntax = "proto3";
+
+package panelarr.mihon.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "panelarr.mihon.v1";
+
+// MihonIntegrationsService manages the network settings sources use: challenge
+// solvers, network profiles and which profile each source uses. Needs the `admin`
+// scope.
+//
+// The chain: a solver is used by a profile (solver_id), and a profile applies to the
+// sources it's assigned to, or to every other source when it's the default profile.
+//
+// A source uses, in order: a profile pushed by a host (SetNetworkProfile in
+// panelarr.source.v1), the profile assigned to it here, the default profile, or a
+// direct connection when there is none.
+service MihonIntegrationsService {
+  rpc ListSolvers(ListSolversRequest) returns (ListSolversResponse) {
+    option (google.api.http) = {get: "/v1/admin/solvers"};
+  }
+
+  // PutSolver creates or replaces a solver. A solver is only used through a network
+  // profile. As a convenience, adding a solver while no profiles exist at all also
+  // creates a profile "default" that uses it and makes it the default profile, so every
+  // source starts using the solver right away.
+  rpc PutSolver(PutSolverRequest) returns (PutSolverResponse) {
+    option (google.api.http) = {
+      put: "/v1/admin/solvers/{solver.id}"
+      body: "solver"
+    };
+  }
+
+  // DeleteSolver fails while a profile still uses the solver.
+  rpc DeleteSolver(DeleteSolverRequest) returns (DeleteSolverResponse) {
+    option (google.api.http) = {delete: "/v1/admin/solvers/{solver_id}"};
+  }
+
+  rpc ListProfiles(ListProfilesRequest) returns (ListProfilesResponse) {
+    option (google.api.http) = {get: "/v1/admin/profiles"};
+  }
+
+  // PutProfile creates or replaces a profile. A proxy password left empty keeps the
+  // stored one.
+  rpc PutProfile(PutProfileRequest) returns (PutProfileResponse) {
+    option (google.api.http) = {
+      put: "/v1/admin/profiles/{profile.id}"
+      body: "profile"
+    };
+  }
+
+  // DeleteProfile also removes the profile's assignments.
+  rpc DeleteProfile(DeleteProfileRequest) returns (DeleteProfileResponse) {
+    option (google.api.http) = {delete: "/v1/admin/profiles/{profile_id}"};
+  }
+
+  // ListAssignments lists which profile each source uses and why.
+  rpc ListAssignments(ListAssignmentsRequest) returns (ListAssignmentsResponse) {
+    option (google.api.http) = {get: "/v1/admin/assignments"};
+  }
+
+  // AssignProfile sets the profile of one source. An empty profile_id removes the
+  // assignment, so the source falls back to the default profile.
+  rpc AssignProfile(AssignProfileRequest) returns (AssignProfileResponse) {
+    option (google.api.http) = {
+      put: "/v1/admin/assignments/{source_id}"
+      body: "*"
+    };
+  }
+
+  // SetDefaultProfile sets the profile used by sources without an assignment. An
+  // empty profile_id means a direct connection.
+  rpc SetDefaultProfile(SetDefaultProfileRequest) returns (SetDefaultProfileResponse) {
+    option (google.api.http) = {
+      put: "/v1/admin/default-profile"
+      body: "*"
+    };
+  }
+
+  // GetBrowser reports the optional browser service WebView sources use: whether it's
+  // configured, where its address comes from (SetBrowser or MIHON_WEBVIEW_URL), whether
+  // it answers, and how much of it is in use.
+  rpc GetBrowser(GetBrowserRequest) returns (GetBrowserResponse) {
+    option (google.api.http) = {get: "/v1/admin/browser"};
+  }
+
+  // SetBrowser stores the browser service's address, or that there's none, and uses it at
+  // once. The stored setting overrides MIHON_WEBVIEW_URL, also after a restart, until it
+  // is reset. Leaving `setting` unset resets it: MIHON_WEBVIEW_URL applies again. Calls
+  // that are using the previous browser end with an error. The address isn't connected
+  // to first, so one nobody answers at is accepted; try it with TestBrowser. An address
+  // with credentials, a query or a fragment, or one that isn't an http(s) or ws(s) URL,
+  // is refused with INVALID_ARGUMENT. So is an HTTP/JSON request with an unknown field.
+  // A ws(s) address that needs a token in its query can only be set in MIHON_WEBVIEW_URL.
+  rpc SetBrowser(SetBrowserRequest) returns (SetBrowserResponse) {
+    option (google.api.http) = {
+      put: "/v1/admin/browser"
+      body: "*"
+    };
+  }
+
+  // TestBrowser connects to a browser service now and opens a page in it, as a WebView
+  // would: the one at `url`, or else the one in use. Without `url`, fails with
+  // FAILED_PRECONDITION when no browser is configured. A `url` is refused as SetBrowser
+  // refuses it.
+  rpc TestBrowser(TestBrowserRequest) returns (TestBrowserResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/browser/test"
+      body: "*"
+    };
+  }
+
+  // ListSourceCookies lists the cookies in a source's jar, without their values.
+  rpc ListSourceCookies(ListSourceCookiesRequest) returns (ListSourceCookiesResponse) {
+    option (google.api.http) = {get: "/v1/admin/sources/{source_id}/cookies"};
+  }
+
+  // ImportSourceCookies adds cookies from a browser to a source's jar, replacing those
+  // with the same name, domain and path. Only cookies of the source's own sites are taken:
+  // its hosts and others under their registrable domain. The source's cached results are
+  // dropped. Values are never echoed, also not in errors.
+  rpc ImportSourceCookies(ImportSourceCookiesRequest) returns (ImportSourceCookiesResponse) {
+    option (google.api.http) = {
+      post: "/v1/admin/sources/{source_id}/cookies/import"
+      body: "*"
+    };
+  }
+
+  // ClearSourceCookies removes a source's cookies, all of them or one domain's. It can't
+  // be undone. Requests and WebViews already running can't bring them back.
+  rpc ClearSourceCookies(ClearSourceCookiesRequest) returns (ClearSourceCookiesResponse) {
+    option (google.api.http) = {delete: "/v1/admin/sources/{source_id}/cookies"};
+  }
+}
+
+message Solver {
+  // Identifier chosen by the admin: lowercase letters, digits and dashes.
+  string id = 1;
+  string name = 2;
+  SolverType type = 3;
+  // Base URL, e.g. http://flaresolverr:8191.
+  string url = 4;
+  // How long clearance cookies from one solve are reused.
+  google.protobuf.Duration session_ttl = 5;
+  // Upper bound for one solve.
+  google.protobuf.Duration max_timeout = 6;
+  // Use the solver's own response body when a fresh request still fails.
+  bool as_response_fallback = 7;
+}
+
+enum SolverType {
+  SOLVER_TYPE_UNSPECIFIED = 0;
+  SOLVER_TYPE_FLARESOLVERR = 1;
+  SOLVER_TYPE_BYPARR = 2;
+}
+
+message NetworkProfile {
+  // Identifier chosen by the admin: lowercase letters, digits and dashes.
+  string id = 1;
+  string name = 2;
+  // Unset means a direct connection.
+  Proxy proxy = 3;
+  // Solver to use. Empty means none.
+  string solver_id = 4;
+  // Unset means no rate limit.
+  RateLimit rate_limit = 5;
+  // Maximum parallel requests per source. 0 means no limit.
+  uint32 concurrency = 6;
+  UserAgentMode user_agent_mode = 7;
+  // Used when user_agent_mode is FIXED.
+  string user_agent = 8;
+  // Extra headers added to every request.
+  map<string, string> headers = 9;
+  // Name of a cookie jar shared by every source using it. Empty means each source
+  // keeps its own jar.
+  string shared_cookie_jar = 10;
+  google.protobuf.Duration connect_timeout = 11;
+  google.protobuf.Duration read_timeout = 12;
+  google.protobuf.Duration call_timeout = 13;
+}
+
+message Proxy {
+  // http://, https:// or socks5:// URL without credentials.
+  string url = 1;
+  string username = 2;
+  // Write-only. Never returned; has_password says whether one is stored.
+  string password = 3;
+  bool has_password = 4;
+}
+
+message RateLimit {
+  // Requests allowed per period.
+  uint32 requests = 1;
+  google.protobuf.Duration period = 2;
+  // Count requests per target host instead of per source.
+  bool per_host = 3;
+}
+
+enum UserAgentMode {
+  // The service's default user agent.
+  USER_AGENT_MODE_UNSPECIFIED = 0;
+  USER_AGENT_MODE_FIXED = 1;
+  USER_AGENT_MODE_RANDOM_DESKTOP = 2;
+  // The user agent reported by the solver, so it matches its clearance cookies.
+  USER_AGENT_MODE_FROM_SOLVER = 3;
+}
+
+message Assignment {
+  string source_id = 1;
+  // Profile assigned here. Empty when none.
+  string profile_id = 2;
+  // Name of the profile pushed by a host, when there is one. It wins over profile_id.
+  string pushed_profile_name = 3;
+  // Where the effective settings come from.
+  ProfileOrigin effective = 4;
+  // The profile in effect when it's a local one (assigned or default).
+  string effective_profile_id = 5;
+}
+
+enum ProfileOrigin {
+  PROFILE_ORIGIN_UNSPECIFIED = 0;
+  // No profile: direct connection with defaults.
+  PROFILE_ORIGIN_NONE = 1;
+  PROFILE_ORIGIN_DEFAULT = 2;
+  PROFILE_ORIGIN_ASSIGNED = 3;
+  PROFILE_ORIGIN_PUSHED = 4;
+}
+
+message ListSolversRequest {}
+
+message ListSolversResponse {
+  repeated Solver solvers = 1;
+}
+
+message PutSolverRequest {
+  Solver solver = 1;
+}
+
+message PutSolverResponse {
+  Solver solver = 1;
+}
+
+message DeleteSolverRequest {
+  string solver_id = 1;
+}
+
+message DeleteSolverResponse {}
+
+message ListProfilesRequest {}
+
+message ListProfilesResponse {
+  repeated NetworkProfile profiles = 1;
+  // Profile used by sources without an assignment. Empty means none.
+  string default_profile_id = 2;
+}
+
+message PutProfileRequest {
+  NetworkProfile profile = 1;
+}
+
+message PutProfileResponse {
+  NetworkProfile profile = 1;
+}
+
+message DeleteProfileRequest {
+  string profile_id = 1;
+}
+
+message DeleteProfileResponse {}
+
+message ListAssignmentsRequest {}
+
+message ListAssignmentsResponse {
+  // One entry per installed source.
+  repeated Assignment assignments = 1;
+  string default_profile_id = 2;
+}
+
+message AssignProfileRequest {
+  string source_id = 1;
+  string profile_id = 2;
+}
+
+message AssignProfileResponse {
+  Assignment assignment = 1;
+}
+
+message SetDefaultProfileRequest {
+  string profile_id = 1;
+}
+
+message SetDefaultProfileResponse {}
+
+message GetBrowserRequest {}
+
+message GetBrowserResponse {
+  Browser browser = 1;
+}
+
+// Browser is the state of the optional browser service.
+message Browser {
+  // Whether a browser is configured. Without one, WebView sources can't run.
+  bool configured = 1;
+  // Where it is: host and port only.
+  string address = 2;
+  // Whether it answered the last check. The check runs when this is read, at most
+  // every few seconds.
+  bool up = 3;
+  // The browser's product, e.g. "Chrome/140.0.0.0", when up.
+  string product = 4;
+  // Why it's down, when it isn't up.
+  string error = 5;
+  google.protobuf.Timestamp checked_at = 6;
+  // Pages open now, and the most open at once (MIHON_WEBVIEW_MAX_PAGES).
+  uint32 pages_open = 7;
+  uint32 max_pages = 8;
+  // Browser contexts open now: one per source with WebViews in use, closed when idle.
+  uint32 contexts_open = 9;
+  google.protobuf.Duration load_timeout = 10;
+  google.protobuf.Duration idle_timeout = 11;
+  // The configured address, without user info, query or fragment. Of the environment's,
+  // the path is left out too (`/…`). Empty when there's none.
+  string url = 12;
+  BrowserAddressSource address_source = 13;
+}
+
+// Where the browser service's address comes from.
+enum BrowserAddressSource {
+  BROWSER_ADDRESS_SOURCE_UNSPECIFIED = 0;
+  // Nothing is stored and MIHON_WEBVIEW_URL isn't set.
+  BROWSER_ADDRESS_SOURCE_NONE = 1;
+  // MIHON_WEBVIEW_URL.
+  BROWSER_ADDRESS_SOURCE_ENVIRONMENT = 2;
+  // Set with SetBrowser: an address, or that there's no browser.
+  BROWSER_ADDRESS_SOURCE_STORED = 3;
+}
+
+// BrowserSetting is what SetBrowser stores.
+message BrowserSetting {
+  // An http(s):// address, or a ws(s):// DevTools URL, as MIHON_WEBVIEW_URL takes. Empty
+  // stores that there's no browser.
+  string url = 1;
+}
+
+message SetBrowserRequest {
+  // The new setting; unset goes back to MIHON_WEBVIEW_URL.
+  BrowserSetting setting = 1;
+}
+
+message SetBrowserResponse {
+  Browser browser = 1;
+}
+
+message TestBrowserRequest {
+  // An address to try without using it for anything else; redirects aren't followed.
+  // Empty tests the browser in use.
+  string url = 1;
+}
+
+message TestBrowserResponse {
+  bool ok = 1;
+  // What worked, or what failed.
+  string message = 2;
+  // The browser's product, when it answered.
+  string product = 3;
+  google.protobuf.Duration latency = 4;
+}
+
+// Cookie describes a stored cookie. It deliberately has no value.
+message Cookie {
+  string name = 1;
+  string domain = 2;
+  string path = 3;
+  // Unset for a session cookie.
+  google.protobuf.Timestamp expires_at = 4;
+  bool secure = 5;
+  bool http_only = 6;
+  // Sent to the domain itself only, not to its subdomains.
+  bool host_only = 7;
+  // "Strict", "Lax", "None" or empty when unset.
+  string same_site = 8;
+}
+
+message ListSourceCookiesRequest {
+  string source_id = 1;
+}
+
+message ListSourceCookiesResponse {
+  repeated Cookie cookies = 1;
+  // Name of the shared jar the source's profile uses; empty when the jar is its own.
+  string shared_cookie_jar = 2;
+}
+
+enum CookieFormat {
+  COOKIE_FORMAT_UNSPECIFIED = 0;
+  // A Netscape cookies.txt.
+  COOKIE_FORMAT_NETSCAPE = 1;
+  // A browser extension's JSON export: an array of cookies, or {"cookies": [...]}.
+  COOKIE_FORMAT_JSON = 2;
+  // A Cookie request header: name=value; name2=value2.
+  COOKIE_FORMAT_HEADER = 3;
+}
+
+message ImportSourceCookiesRequest {
+  string source_id = 1;
+  CookieFormat format = 2;
+  // At most 1 MiB and 3000 cookies.
+  string text = 3;
+  // For COOKIE_FORMAT_HEADER: the URL the header was sent to. Default: the source's home page.
+  string url = 4;
+}
+
+enum CookieSkipReason {
+  COOKIE_SKIP_REASON_UNSPECIFIED = 0;
+  // Not a cookie that could be read or sent.
+  COOKIE_SKIP_REASON_INVALID = 1;
+  COOKIE_SKIP_REASON_EXPIRED = 2;
+  // Its domain isn't one of the source's sites.
+  COOKIE_SKIP_REASON_OTHER_SITE = 3;
+}
+
+message SkippedCookie {
+  CookieSkipReason reason = 1;
+  // Line number in a cookies.txt, else the entry's number, from 1.
+  uint32 position = 2;
+  // Empty when the entry couldn't be read.
+  string name = 3;
+}
+
+message SkippedCookieCount {
+  CookieSkipReason reason = 1;
+  uint32 count = 2;
+}
+
+message ImportSourceCookiesResponse {
+  uint32 imported = 1;
+  // How many entries were skipped, by reason.
+  repeated SkippedCookieCount skipped_counts = 2;
+  // The first 100 skipped entries.
+  repeated SkippedCookie skipped = 3;
+  string shared_cookie_jar = 4;
+}
+
+message ClearSourceCookiesRequest {
+  string source_id = 1;
+  // Remove only this domain's cookies and its subdomains'. Empty removes everything.
+  string domain = 2;
+}
+
+message ClearSourceCookiesResponse {
+  uint32 removed = 1;
+  // When set, the jar is shared: the other sources using it lost these cookies too.
+  string shared_cookie_jar = 2;
+}

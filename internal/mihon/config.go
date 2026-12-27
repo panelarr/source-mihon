@@ -16,6 +16,12 @@ import (
 // DefaultURL is where mihon-source runs in the usual compose setup.
 const DefaultURL = "http://mihon-source:8902"
 
+// webViewPattern is the pattern of webview_url, as a JSON string. A value that
+// fails it is quoted back in the error, so it lets through anything that could
+// be an address, and so hold a secret: mihon-source judges those, and doesn't
+// quote them. Only a mistyped "off" or "default" fails.
+const webViewPattern = `"^(|off|default|[\\s\\S]*[.:/@?#=\\[][\\s\\S]*)$"`
+
 // configSchema is the configuration the plugin asks its host for.
 const configSchema = `{
   "type": "object",
@@ -66,6 +72,13 @@ const configSchema = `{
       "items": {"type": "string", "title": "Extension", "description": "The extension's package name, as the store lists it."},
       "default": []
     },
+    "webview_url": {
+      "type": "string",
+      "title": "WebView browser address",
+      "description": "The headless browser mihon-source uses for sources that need a WebView: an http(s):// or ws(s):// address without credentials, query or fragment. off: no browser. default: mihon-source's own setting (its MIHON_WEBVIEW_URL variable). Empty leaves mihon-source as it is. A value set here replaces one set on mihon-source's admin page.",
+      "pattern": ` + webViewPattern + `,
+      "default": ""
+    },
     "health_checks": {
       "type": "object",
       "title": "Source health checks",
@@ -107,6 +120,9 @@ type Settings struct {
 	HealthInterval string
 	// HealthSample is health_checks.sample; 0 means all.
 	HealthSample int
+	// WebViewURL is webview_url: "", "off", "default" or the address of the
+	// browser mihon-source is to use.
+	WebViewURL string
 }
 
 // healthEvery is the health-check interval asked for; zero for "off".
@@ -160,6 +176,7 @@ func parseSettings(v map[string]any) (Settings, error) {
 	if n, ok := hc["sample"].(float64); ok && n > 0 {
 		s.HealthSample = int(n)
 	}
+	s.WebViewURL = strings.TrimSpace(str(v["webview_url"]))
 	exts, _ := v["extensions"].([]any)
 	for _, raw := range exts {
 		if pkg := strings.TrimSpace(str(raw)); pkg != "" {

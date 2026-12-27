@@ -1,7 +1,8 @@
-# The mihon-source admin protos for extensions, jobs and stores (panelarr.mihon.v1). Don't edit
+# The mihon-source admin protos for extensions, integrations, jobs and stores (panelarr.mihon.v1). Don't edit
 # them here: change them in mihon-source, then run `make sync-mihon-protos`.
 repository=https://github.com/panelarr/mihon-source
-commit=4b9f6e746156933a7abf08bcc7ddc324d0eab8fc
+commit=f485490887ab5fd2c5c03529d088e206c64cfe9c
 sha256.extensions.proto=5d947c399866fcc2dcea5964a446a9377c37a92e58bdcfe62c06041fc4ba7c0b
+sha256.integrations.proto=8839f4d97e2d76069e1f9e2e1066b25fe1830b3f48dd0180ceef4f2446a8c911
 sha256.jobs.proto=f72c904415f4277e6b37e16493c39714b11c0d9b02f949e350e2fa87f735426f
 sha256.stores.proto=705f5e9f4a939fd79e7aa29a464e6d0e0659de0647c1ca77724c0f3e154f9f8d

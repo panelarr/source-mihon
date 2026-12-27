@@ -45,6 +45,7 @@ type upstream struct {
 	downloads    mihonv1connect.MihonStoresServiceClient
 	extensions   mihonv1connect.MihonAdminServiceClient
 	jobs         mihonv1connect.MihonJobsServiceClient
+	integrations mihonv1connect.MihonIntegrationsServiceClient
 }
 
 func newUpstream(s Settings) *upstream {
@@ -68,6 +69,7 @@ func newUpstream(s Settings) *upstream {
 		downloads:    mihonv1connect.NewMihonStoresServiceClient(dhc, s.URL, opts...),
 		extensions:   mihonv1connect.NewMihonAdminServiceClient(hc, s.URL, opts...),
 		jobs:         mihonv1connect.NewMihonJobsServiceClient(hc, s.URL, opts...),
+		integrations: mihonv1connect.NewMihonIntegrationsServiceClient(hc, s.URL, opts...),
 	}
 }
 
