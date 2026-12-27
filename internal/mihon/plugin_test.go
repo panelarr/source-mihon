@@ -323,13 +323,14 @@ func (f *fakeJobs) CancelJobRun(_ context.Context, r *connect.Request[mihonv1.Ca
 // upstream is a fake mihon-source: the source API (the SDK's fake plugin),
 // the store API and the icon route, all behind the key.
 type upstream struct {
-	url    string
-	fake   *plugintest.Fake
-	stores *fakeStores
-	admin  *fakeAdmin
-	jobs   *fakeJobs
-	srv    *httptest.Server
-	faults faults
+	url     string
+	fake    *plugintest.Fake
+	stores  *fakeStores
+	admin   *fakeAdmin
+	jobs    *fakeJobs
+	browser *fakeBrowser
+	srv     *httptest.Server
+	faults  faults
 }
 
 func newUpstream(t *testing.T, p plugin.Plugin) *upstream {
@@ -363,6 +364,9 @@ func newUpstream(t *testing.T, p plugin.Plugin) *upstream {
 	mux.Handle(path, requireKey(h))
 	apath, ah := mihonv1connect.NewMihonAdminServiceHandler(admin)
 	mux.Handle(apath, requireKey(ah))
+	browser := &fakeBrowser{}
+	bpath, bh := mihonv1connect.NewMihonIntegrationsServiceHandler(browser)
+	mux.Handle(bpath, requireKey(bh))
 	jobs := &fakeJobs{}
 	jpath, jh := mihonv1connect.NewMihonJobsServiceHandler(jobs)
 	mux.Handle(jpath, requireKey(jh))
@@ -371,7 +375,7 @@ func newUpstream(t *testing.T, p plugin.Plugin) *upstream {
 		_, _ = w.Write([]byte("icon-" + r.PathValue("id")))
 	})))
 	mux.Handle("/", plugin.NewHandler(p, key))
-	up := &upstream{fake: f, stores: stores, admin: admin, jobs: jobs}
+	up := &upstream{fake: f, stores: stores, admin: admin, jobs: jobs, browser: browser}
 	srv := httptest.NewUnstartedServer(up.faults.wrap(mux))
 	srv.Config.Protocols = new(http.Protocols)
 	srv.Config.Protocols.SetHTTP1(true)

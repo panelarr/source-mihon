@@ -170,6 +170,11 @@ func changingCalls() []changingCall {
 			}),
 		},
 		{
+			name: "browser address", path: mihonv1connect.MihonIntegrationsServiceSetBrowserProcedure,
+			config: map[string]any{"webview_url": "off"},
+			run:    synced(func(up *upstream) { up.browser.byHand(nil) }),
+		},
+		{
 			name: "health-check schedule", path: mihonv1connect.MihonAdminServiceSetHealthCheckScheduleProcedure,
 			config: map[string]any{"health_checks": map[string]any{"interval": "1d"}},
 			run: synced(func(up *upstream) {

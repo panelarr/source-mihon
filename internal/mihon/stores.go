@@ -23,7 +23,7 @@ import (
 )
 
 // storeSync keeps the configuration in mihon-source: its stores and
-// extensions, and its health-check schedule. It runs as the plugin's
+// extensions, its health-check schedule and its browser address. It runs as the plugin's
 // "plugin.sync" job: after every configuration change and then
 // periodically, so a fresh or restored mihon-source catches up. It only
 // adds: stores and extensions added in mihon-source by other means are left
@@ -32,6 +32,9 @@ type storeSync struct {
 	p       *Plugin
 	pending atomic.Bool
 	closed  atomic.Bool
+
+	// browser belongs to the job's run; only one runs at a time.
+	browser browserApplied
 
 	mu       sync.Mutex
 	problems []string
@@ -52,7 +55,7 @@ func (s *storeSync) job(every time.Duration) jobs.Job {
 		ID:   syncJobID,
 		Name: "Keep the configuration in mihon-source",
 		Description: "Adds the configured stores to mihon-source, installs the configured extensions that are missing, " +
-			"and applies the configured health-check schedule. Runs after every configuration change, too.",
+			"and applies the configured health-check schedule and browser address. Runs after every configuration change, too.",
 		Group:          "Plugin",
 		Every:          every,
 		ScheduleSource: "source-mihon",
@@ -76,8 +79,8 @@ func (s *storeSync) disabledReason() string {
 	switch {
 	case set == nil || s.p.up.Load() == nil:
 		return "source-mihon isn't configured yet"
-	case len(set.Stores) == 0 && len(set.Extensions) == 0 && set.HealthInterval == "":
-		return "Nothing to keep: no stores, extensions or health-check interval are configured"
+	case len(set.Stores) == 0 && len(set.Extensions) == 0 && set.HealthInterval == "" && set.WebViewURL == "":
+		return "Nothing to keep: no stores, extensions, health-check interval or browser address are configured"
 	}
 	return ""
 }
@@ -149,6 +152,10 @@ func (s *storeSync) reconcile(ctx context.Context, run *jobs.Run) []string {
 	} else {
 		if len(set.Stores) > 0 || len(set.Extensions) > 0 {
 			problems = s.reconcileWith(ctx, u, set, run)
+		}
+		// Before the checks, so a new schedule finds the browser in place.
+		if pr := s.syncBrowser(ctx, u, set); pr != "" {
+			problems = append(problems, pr)
 		}
 		if pr := s.syncHealthChecks(ctx, u, set); pr != "" {
 			problems = append(problems, pr)
