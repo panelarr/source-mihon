@@ -62,6 +62,8 @@ The host owns proxies, solvers and rate limits, and pushes a profile per source 
 
 `Health.instance_id` combines source-mihon's own start with mihon-source's, so it changes when either restarts, and a host knows to push its configuration and profiles again.
 
+A host names that ID on its calls, and source-mihon refuses a call naming any other with `INSTANCE_CHANGED` (the icon routes with status 412), before doing anything: see source-api's [restarts and instances](https://github.com/panelarr/source-api/blob/main/docs/hosting.md#restarts-and-instances). Its own restart changes the ID at once. A restart of mihon-source shows with the next `Health` answer; mihon-source keeps the pushed profiles, so requests made in between still follow them.
+
 ## Source settings
 
 Each source's settings (its Mihon preferences) pass through: `GetSettingsSchema`, `GetSettings`, `SetSettings`, for sources with the `SETTINGS` capability. The schema keeps the extension's order (`x-order`). Settings the extension shows as passwords are `writeOnly`: they read back empty, and an empty value keeps the stored one.
