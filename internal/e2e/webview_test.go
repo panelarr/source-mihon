@@ -49,7 +49,9 @@ func TestEndToEndWebView(t *testing.T) {
 	mihonURL := startMihonSource(t, bin, web.URL)
 	ctx := context.Background()
 
-	admin := mihonv1connect.NewMihonIntegrationsServiceClient(http.DefaultClient, mihonURL)
+	tr := &http.Transport{Protocols: new(http.Protocols)}
+	tr.Protocols.SetUnencryptedHTTP2(true)
+	admin := mihonv1connect.NewMihonIntegrationsServiceClient(&http.Client{Transport: tr}, mihonURL, connect.WithGRPC())
 	browser := func() *mihonv1.Browser {
 		t.Helper()
 		req := connect.NewRequest(&mihonv1.GetBrowserRequest{})

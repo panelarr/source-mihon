@@ -40,12 +40,12 @@ func (s *storeSync) syncBrowser(ctx context.Context, u *upstream, set *Settings)
 		return fmt.Sprintf("browser: %v", u.mapError(err))
 	}
 	have := got.Msg.GetBrowser()
-	stored := have.GetAddressSource() == mihonv1.BrowserAddressSource_BROWSER_ADDRESS_SOURCE_STORED
 	// A mihon-source that doesn't say where its address comes from has no
 	// SetBrowser either.
 	if have.GetAddressSource() == mihonv1.BrowserAddressSource_BROWSER_ADDRESS_SOURCE_UNSPECIFIED {
 		return browserTooOld
 	}
+	stored := have.GetAddressSource() == mihonv1.BrowserAddressSource_BROWSER_ADDRESS_SOURCE_STORED
 
 	req := &mihonv1.SetBrowserRequest{}
 	switch want {
