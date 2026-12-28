@@ -38,7 +38,7 @@ const configSchema = `{
     "api_key": {
       "type": "string",
       "title": "mihon-source API key",
-      "description": "A mihon-source client key with the sources:read and sources:write scopes, plus admin to manage stores and extensions (or mihon-source's admin token). Kept secret: it is never shown again.",
+      "description": "A mihon-source client key with the sources:read and sources:write scopes, plus admin to manage stores and extensions, to set webview_url and to set health_checks (or mihon-source's admin token). Kept secret: it is never shown again.",
       "writeOnly": true
     },
     "languages": {
