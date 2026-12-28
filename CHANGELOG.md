@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.1.1](https://github.com/panelarr/source-mihon/compare/v0.1.0...v0.1.1) (2026-12-28)
+
+
+### Features
+
+* **mihon:** apply webview_url to mihon-source ([dbd7692](https://github.com/panelarr/source-mihon/commit/dbd7692227a72064accadf71a86e362310c4c43a))
+* **mihon:** set mihon-source's WebView browser from the configuration ([4b71111](https://github.com/panelarr/source-mihon/commit/4b7111133f9a190f05f9718875e800dbef64c880))
+* pass compat_ids through on sources and package sources ([a7a304b](https://github.com/panelarr/source-mihon/commit/a7a304b187828f5a32ae24ccabc7e66872a4ba48))
+* pass compat_ids through on sources and package sources ([9ab3f8b](https://github.com/panelarr/source-mihon/commit/9ab3f8b7cb4874751fed4b5bddd7a5707bb0bbdb))
+
+
+### Bug Fixes
+
+* **deps:** bump the Go toolchain to go1.27.4 ([00329da](https://github.com/panelarr/source-mihon/commit/00329da9ba83e298ceac24b58c0e4de1e7be473e))
+* **deps:** bump x/net, x/sys, x/text and the Go toolchain to 1.27.5 ([5df217c](https://github.com/panelarr/source-mihon/commit/5df217c7fdabec9879e27ce39627d4a226f39477))
+* **deps:** bump x/net, x/sys, x/text and the Go toolchain to 1.27.5 ([ebe1426](https://github.com/panelarr/source-mihon/commit/ebe142641546665cf1da6cc689ba2e3c00230dac))
+* don't resend a call mihon-source hasn't answered in time ([80f7e71](https://github.com/panelarr/source-mihon/commit/80f7e71953ebfe2b500af4e12865e31f49c378b7))
+* **mihon:** keep the webview_url pattern valid in browsers ([ff2da6a](https://github.com/panelarr/source-mihon/commit/ff2da6abb0860e9c2bff1d58f03394c53e0f7d30))
+* **mihon:** uninstalling a package that isn't installed answers OK ([28d4b79](https://github.com/panelarr/source-mihon/commit/28d4b798f7ffd51a1237e3ae841954b7d5bfc23b))
+* only transport failures mean mihon-source can't be reached ([0ae14f4](https://github.com/panelarr/source-mihon/commit/0ae14f49dcebf7c272e74bd52bd858c8ab34ead2))
+* only transport failures mean mihon-source can't be reached ([e9a8000](https://github.com/panelarr/source-mihon/commit/e9a8000bab6296e0f3241ca036cf299cc94e9134))
+* resend changing calls only after a dial failure, and wait longer for downloads ([1ca141b](https://github.com/panelarr/source-mihon/commit/1ca141bd8407ead70c67b12ec84d37a722116b73))
+* resend changing calls only after a dial failure, and wait longer for downloads ([ee046b8](https://github.com/panelarr/source-mihon/commit/ee046b8ec26dabc56198cccb9353a5813550777d))
+
 ## 0.1.0 (2026-11-09)
 
 
