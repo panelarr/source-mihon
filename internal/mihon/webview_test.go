@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/url"
 	"path"
@@ -38,6 +39,9 @@ type fakeBrowser struct {
 	// noSetting acts as a mihon-source from before SetBrowser; absent as one
 	// without GetBrowser either.
 	noSetting, absent bool
+	// setUnimplemented is a mihon-source that reports its browser setting but
+	// has no SetBrowser; quoteRefusal makes it quote the address it refuses.
+	setUnimplemented, quoteRefusal bool
 }
 
 func (f *fakeBrowser) byHand(address *string) {
@@ -101,7 +105,7 @@ func (f *fakeBrowser) GetBrowser(context.Context, *connect.Request[mihonv1.GetBr
 func (f *fakeBrowser) SetBrowser(_ context.Context, r *connect.Request[mihonv1.SetBrowserRequest]) (*connect.Response[mihonv1.SetBrowserResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.absent || f.noSetting {
+	if f.absent || f.noSetting || f.setUnimplemented {
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("unknown method"))
 	}
 	f.sets++
@@ -112,7 +116,11 @@ func (f *fakeBrowser) SetBrowser(_ context.Context, r *connect.Request[mihonv1.S
 		// Like mihon-source, without quoting the address.
 		u, err := url.Parse(address)
 		if address != "" && (err != nil || u.Host == "" || strings.ContainsAny(address, "@?#")) {
-			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the browser address must not contain credentials or a query"))
+			refusal := "the browser address must not contain credentials or a query"
+			if f.quoteRefusal {
+				refusal = fmt.Sprintf("the browser address %q must not contain credentials or a query", address)
+			}
+			return nil, connect.NewError(connect.CodeInvalidArgument, errors.New(refusal))
 		}
 		f.stored = &address
 	}
@@ -285,5 +293,86 @@ func TestBrowserAddressWithAnOlderMihonSource(t *testing.T) {
 				t.Errorf("empty: %q", got)
 			}
 		})
+	}
+}
+
+// TestBrowserRefusalDoesNotShowTheAddress: a mihon-source that quotes the
+// address it refuses must not get it into the problem or into Health.
+func TestBrowserRefusalDoesNotShowTheAddress(t *testing.T) {
+	up := newUpstream(t, plugintest.New())
+	up.browser.quoteRefusal = true
+	p := newPlugin(t, up, nil, false)
+	for _, address := range []string{
+		"http://user:s3cret@browser.example:9222",
+		"http://browser.example:9222/s3cret?token=s3cret",
+	} {
+		configure(t, up, p, address)
+		if got := p.StoreProblem(); !strings.HasPrefix(got, "browser: mihon-source refused webview_url: ") || strings.Contains(got, "s3cret") {
+			t.Errorf("%s: problem %q", address, got)
+		}
+		h, err := p.Health(context.Background(), &sourcev1.HealthRequest{})
+		if err != nil || strings.Contains(h.GetMessage(), "s3cret") {
+			t.Errorf("%s: health %v, %v", address, h, err)
+		}
+	}
+}
+
+// TestBrowserAddressFromTheEnvironmentIsStored: the environment's address is
+// shown without its path, so it can't be taken as set: it is stored anyway.
+func TestBrowserAddressFromTheEnvironmentIsStored(t *testing.T) {
+	up := newUpstream(t, plugintest.New())
+	up.browser.env = "http://env.example:9222"
+	p := newPlugin(t, up, nil, false)
+	configure(t, up, p, "http://env.example:9222")
+	if stored, _, sets := up.browser.state(); sets != 1 || stored == nil || *stored != "http://env.example:9222" || p.StoreProblem() != "" {
+		t.Fatalf("stored %v after %d sets, problem %q", stored, sets, p.StoreProblem())
+	}
+}
+
+// TestBrowserAddressDefaultHTTPSPort: https://host:443 is written as
+// https://host, so a mihon-source already showing that is left alone.
+func TestBrowserAddressDefaultHTTPSPort(t *testing.T) {
+	up := newUpstream(t, plugintest.New())
+	stored := "https://browser.example"
+	up.browser.byHand(&stored)
+	p := newPlugin(t, up, nil, false)
+	configure(t, up, p, "https://browser.example:443")
+	if got, _, sets := up.browser.state(); sets != 0 || got == nil || *got != stored || p.StoreProblem() != "" {
+		t.Fatalf("stored %v after %d sets, problem %q", got, sets, p.StoreProblem())
+	}
+}
+
+// TestBrowserMemoryBelongsToOneMihonSource: an address that one mihon-source
+// showed back is not taken as shown by another one.
+func TestBrowserMemoryBelongsToOneMihonSource(t *testing.T) {
+	const webViewURL = "ws://browser.example:9222/a/../devtools" // shown as ws://browser.example:9222/devtools
+	first := newUpstream(t, plugintest.New())
+	p := newPlugin(t, first, nil, false)
+	configure(t, first, p, webViewURL)
+	if _, _, sets := first.browser.state(); sets != 1 {
+		t.Fatalf("first: %d sets", sets)
+	}
+
+	// The second mihon-source shows the same address, but was never given webview_url.
+	second := newUpstream(t, plugintest.New())
+	shown := "ws://browser.example:9222/devtools"
+	second.browser.byHand(&shown)
+	configure(t, second, p, webViewURL)
+	if stored, _, sets := second.browser.state(); sets != 1 || stored == nil || *stored != webViewURL || p.StoreProblem() != "" {
+		t.Fatalf("second: stored %v after %d sets, problem %q", stored, sets, p.StoreProblem())
+	}
+}
+
+// TestBrowserAddressSetIsUnimplemented: a mihon-source that reports its browser
+// setting but can't set it is too old for webview_url.
+func TestBrowserAddressSetIsUnimplemented(t *testing.T) {
+	up := newUpstream(t, plugintest.New())
+	up.browser.setUnimplemented = true
+	p := newPlugin(t, up, nil, false)
+	for _, webViewURL := range []string{"off", "http://browser.example:9222"} {
+		configure(t, up, p, webViewURL)
+		if got := p.StoreProblem(); got != "browser: this mihon-source can't take an address; update it, or leave webview_url empty" {
+			t.Errorf("%s: %q", webViewURL, got)
+		}
 	}
 }

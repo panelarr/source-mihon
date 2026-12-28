@@ -5,13 +5,15 @@ source-mihon declares its configuration as a JSON Schema in `GetInfo` (`config_s
 | Key | Default | Meaning |
 |---|---|---|
 | `mihon_source_url` | `http://mihon-source:8902` | Where mihon-source serves its API |
-| `api_key` | — | A mihon-source client key (`msk_…`), or its admin token. Needs `sources:read` and `sources:write`, plus `admin` to keep stores and extensions. A secret: never returned by `GetConfig`; sending it empty keeps the current one |
+| `api_key` | — | A mihon-source client key (`msk_…`), or its admin token. Needs `sources:read` and `sources:write`, plus `admin` to keep stores and extensions, to set `webview_url` and to set `health_checks`. A secret: never returned by `GetConfig`; sending it empty keeps the current one |
 | `languages` | `[]` | Languages to offer sources in, e.g. `["en", "fr"]`. Empty offers all. `"all"` and `"multi"` are languages too: list them to keep multi-language sources. Each extension can narrow this further (its package settings). Sources outside them aren't listed and answer NOT_FOUND |
 | `stores` | `[]` | Stores to add to mihon-source: `{"url": "…/repo.json", "signing_key_fingerprint": "…"}`. The fingerprint is optional and pins the store's key from the start |
 | `extensions` | `[]` | Package names of extensions to install from those stores when they're missing |
 | `webview_url` | `""` | The headless browser mihon-source uses for sources that need a WebView: an `http(s)://` or `ws(s)://` address, `off` for no browser, or `default` for mihon-source's own `MIHON_WEBVIEW_URL`. Empty leaves mihon-source as it is. See [the WebView browser](#the-webview-browser) |
 | `health_checks.interval` | `""` | How often mihon-source checks its sources on its own: a number and `m`, `h` or `d` (e.g. `6h`), `off` for no scheduled checks, or `default` for mihon-source's own `MIHON_HEALTH_CHECK_*` settings. Empty leaves mihon-source as it is. The checks cover `languages` (all when empty) |
 | `health_checks.sample` | `10` | Sources per round, the least recently checked first, so rounds rotate through all of them; `0` checks every source each round |
+
+Several source-mihon instances can share one mihon-source and one `api_key`. Set `webview_url` and `health_checks.interval` in only one of them and leave them empty in the others: otherwise instances with different values (or, for the health checks, different `languages`) undo each other's changes on every sync.
 
 A key mihon-source rejects makes `SetConfig` fail at once. mihon-source being down doesn't: it may still be starting, and `Health` says so.
 
@@ -21,7 +23,7 @@ Some sources need a browser, which is optional and off unless you run one and po
 
 mihon-source's address can be set in three places. With `webview_url` set (to anything, `off` and `default` included), it wins: an address set on mihon-source's admin page is replaced on the next sync, at most 15 minutes later. With `webview_url` empty, source-mihon doesn't touch it, so the admin page applies, and without that `MIHON_WEBVIEW_URL`. Emptying `webview_url` after it was applied keeps what it set; use `default` to hand the setting back.
 
-mihon-source refuses an address with credentials, a query or a fragment, which may hold a secret: set such a one in its `MIHON_WEBVIEW_URL` and leave `webview_url` empty or `default`. A refused address, or a mihon-source too old to take one, shows in `Health`.
+mihon-source refuses an address with credentials, a query or a fragment, which may hold a secret: set such a one in its `MIHON_WEBVIEW_URL` and leave `webview_url` empty or `default`. A refused address shows in `Health`, and the setting mihon-source had before stays in use. A mihon-source too old to take an address shows in `Health` too.
 
 ## Flags and environment
 
