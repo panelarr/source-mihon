@@ -13,7 +13,7 @@ source-mihon declares its configuration as a JSON Schema in `GetInfo` (`config_s
 | `health_checks.interval` | `""` | How often mihon-source checks its sources on its own: a number and `m`, `h` or `d` (e.g. `6h`), `off` for no scheduled checks, or `default` for mihon-source's own `MIHON_HEALTH_CHECK_*` settings. Empty leaves mihon-source as it is. The checks cover `languages` (all when empty) |
 | `health_checks.sample` | `10` | Sources per round, the least recently checked first, so rounds rotate through all of them; `0` checks every source each round |
 
-Give `api_key` to one source-mihon per mihon-source. Two of them with different `webview_url` or `health_checks` values undo each other's changes on every sync.
+Several source-mihon instances can share one mihon-source and one `api_key`. Set `webview_url` and `health_checks.interval` in only one of them and leave them empty in the others: otherwise instances with different values (or, for the health checks, different `languages`) undo each other's changes on every sync.
 
 A key mihon-source rejects makes `SetConfig` fail at once. mihon-source being down doesn't: it may still be starting, and `Health` says so.
 
